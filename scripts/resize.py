@@ -1,0 +1,55 @@
+from pathlib import Path
+from PIL import Image, ImageOps
+
+
+def resize_image_exact(
+    input_path: str,
+    output_path: str,
+    width: int,
+    height: int,
+    keep_aspect_ratio: bool = False,
+) -> None:
+  """Đọc ảnh từ input_path, resize về kích thước mong muốn và lưu ra output_path.
+
+  - keep_aspect_ratio=False: ép trực tiếp về (width, height) (có thể bị méo nếu lệch tỷ lệ).
+  - keep_aspect_ratio=True: giữ đúng tỷ lệ gốc, căn giữa và pad viền đen cho khớp (width, height).
+  """
+  Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+
+  with Image.open(input_path) as img:
+    # Xoay ảnh đúng chiều theo EXIF (nếu ảnh chụp từ điện thoại/máy ảnh bị xoay)
+    img = ImageOps.exif_transpose(img)
+
+    if keep_aspect_ratio:
+      # Chuyển sang RGB nếu lưu JPEG để tránh lỗi chế độ màu (RGBA/P)
+      if Path(output_path).suffix.lower() in {".jpg", ".jpeg"} and img.mode in {
+          "RGBA",
+          "P",
+      }:
+        img = img.convert("RGB")
+      resized = ImageOps.pad(
+          img,
+          (width, height),
+          method=Image.Resampling.LANCZOS,
+          color=(0, 0, 0),
+      )
+    else:
+      if Path(output_path).suffix.lower() in {".jpg", ".jpeg"} and img.mode in {
+          "RGBA",
+          "P",
+      }:
+        img = img.convert("RGB")
+      resized = img.resize((width, height), resample=Image.Resampling.LANCZOS)
+
+    resized.save(output_path, quality=95)
+
+
+if __name__ == "__main__":
+  resize_image_exact(
+      input_path="./assets/images/bev_test/left.jpg",
+      output_path="./assets/images/bev_test/left.jpg",
+      width=640,
+      height=480,
+      keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
+  )
+  print("Resize thành công!")
