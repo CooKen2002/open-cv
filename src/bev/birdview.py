@@ -3,12 +3,12 @@ import numpy as np
 import cv2
 from PIL import Image
 from PyQt5.QtCore import QMutex, QWaitCondition, QMutexLocker
-from base_thread import BaseThread
-from imagebuffer import Buffer
-import sks_param_settings as settings
-from sks_param_settings import xl, xr, yt, yb
-import utils
 
+from .base_thread import BaseThread
+from .imagebuffer import Buffer
+from . import sks_param_settings as settings
+from .sks_param_settings import xl, xr, yt, yb
+from . import utils
 
 class ProjectedImageBuffer(object):
 
@@ -143,13 +143,15 @@ class BirdView(BaseThread):
         self.frames = images
 
     def load_weights_and_masks(self, weights_image, masks_image):
-        GMat = np.asarray(Image.open(weights_image).convert("RGBA"), dtype=np.float) / 255.0
+        # GMat = np.asarray(Image.open(weights_image).convert("RGBA"), dtype=np.float) / 255.0
+        GMat = np.asarray(Image.open(weights_image).convert("RGBA"), dtype=float) / 255.0
         self.weights = [np.stack((GMat[:, :, k],
                                   GMat[:, :, k],
                                   GMat[:, :, k]), axis=2)
                         for k in range(4)]
 
-        Mmat = np.asarray(Image.open(masks_image).convert("RGBA"), dtype=np.float)
+        # Mmat = np.asarray(Image.open(masks_image).convert("RGBA"), dtype=np.float)
+        Mmat = np.asarray(Image.open(masks_image).convert("RGBA"), dtype=float)
         Mmat = utils.convert_binary_to_bool(Mmat)
         self.masks = [Mmat[:, :, k] for k in range(4)]
 

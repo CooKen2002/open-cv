@@ -61,7 +61,13 @@ project_keypoints = {
 }
 
 # car_image = cv2.imread(os.path.join(os.getcwd(), "images", "car.png"))
-car_image = cv2.imread("./assets/images/bev_test/car.png")
-car_width = (xr - xl) * px_per_cm
-car_heigth = (yb - yt) * px_per_cm
+# car_image = cv2.imread("./assets/images/bev_test/car.png")
+# car_width = (xr - xl) * px_per_cm
+# car_heigth = (yb - yt) * px_per_cm
+# car_image = cv2.resize(car_image, (car_width, car_heigth))
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+car_image = cv2.imread(os.path.join(ROOT, "assets", "images", "bev_test", "car.png"))
+car_width = xr - xl
+car_heigth = yb - yt
 car_image = cv2.resize(car_image, (car_width, car_heigth))

@@ -4,10 +4,10 @@ import os
 import numpy as np
 import cv2
 from PIL import Image
-from birdview import BirdView
-from simple_gui import display_image
-from fisheye_camera import FisheyeCameraModel
-import sks_param_settings as settings
+from .birdview import BirdView
+from .simple_gui import display_image
+from .fisheye_camera import FisheyeCameraModel
+from . import sks_param_settings as settings
 
 
 def main():
