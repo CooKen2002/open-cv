@@ -33,7 +33,7 @@ def get_projection_map(camera_model, image):
         ret = display_image("Bird's View", proj_image)
 
         # Lưu lại frame 
-        cv2.imwrite(f"{name}.png", proj_image)
+        # cv2.imwrite(f"{name}.png", proj_image)
 
         if ret > 0:
             return True

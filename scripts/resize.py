@@ -46,10 +46,10 @@ def resize_image_exact(
 
 if __name__ == "__main__":
   resize_image_exact(
-      input_path="./assets/images/bev_test/left.jpg",
-      output_path="./assets/images/bev_test/left.jpg",
-      width=640,
-      height=480,
+      input_path="./assets/images/bev_simu/front.jpg",
+      output_path="./assets/images/bev_simu/front.jpg",
+      width=1280,
+      height=596,
       keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
   )
   print("Resize thành công!")
