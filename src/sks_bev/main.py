@@ -30,7 +30,7 @@ def get_matrix(src, dst):
 
 def main():
     camera_names = settings.camera_names
-    images = [os.path.join(os.getcwd(), "assets/images/bev_simu", name + ".jpg") for name in camera_names]
+    images = [os.path.join(os.getcwd(), "assets/images/bev_simu2", name + ".jpg") for name in camera_names]
 
     project_shapes = settings.project_shapes
     project_keypoints = settings.project_keypoints

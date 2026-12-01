@@ -45,11 +45,34 @@ def resize_image_exact(
 
 
 if __name__ == "__main__":
+  W = 1280
+  H = 596
   resize_image_exact(
-      input_path="./assets/images/bev_simu/front.jpg",
-      output_path="./assets/images/bev_simu/front.jpg",
-      width=1280,
-      height=596,
+      input_path="./assets/images/bev_simu2/right.jpg",
+      output_path="./assets/images/bev_simu2/right.jpg",
+      width=W,
+      height=H,
+      keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
+  )
+  resize_image_exact(
+      input_path="./assets/images/bev_simu2/left.jpg",
+      output_path="./assets/images/bev_simu2/left.jpg",
+      width=W,
+      height=H,
+      keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
+  )
+  resize_image_exact(
+      input_path="./assets/images/bev_simu2/back.jpg",
+      output_path="./assets/images/bev_simu2/back.jpg",
+      width=W,
+      height=H,
+      keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
+  )
+  resize_image_exact(
+      input_path="./assets/images/bev_simu2/front.jpg",
+      output_path="./assets/images/bev_simu2/front.jpg",
+      width=W,
+      height=H,
       keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
   )
   print("Resize thành công!")
