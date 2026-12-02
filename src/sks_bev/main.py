@@ -30,7 +30,7 @@ def get_matrix(src, dst):
 
 def main():
     camera_names = settings.camera_names
-    images = [os.path.join(os.getcwd(), "assets/images/bev_simu2", name + ".jpg") for name in camera_names]
+    images = [os.path.join(os.getcwd(), "assets/images/an1", name + ".jpg") for name in camera_names]
 
     project_shapes = settings.project_shapes
     project_keypoints = settings.project_keypoints
@@ -38,9 +38,11 @@ def main():
     projected = []
 
     for image_file, name in zip(images, camera_names):
+        print(project_shapes[name])
         img = cv2.imread(image_file)
         gui = PointSelector(img, title=name)
         dst_points = project_keypoints[name]
+        print(dst_points)
         choice = gui.loop()
         if choice > 0:
             src = np.float32(gui.keypoints)
@@ -63,6 +65,7 @@ def main():
     birdview.make_white_balance()
     birdview.copy_car_image()
     ret = display_image("BirdView Result", birdview.image)
+    cv2.imwrite(f"./results/finalbev.png", proj_image)
 
     if ret > 0:
         Image.fromarray((Gmat * 255).astype(np.uint8)).save("weights.png")
