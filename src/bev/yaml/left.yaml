@@ -1,0 +1,36 @@
+%YAML:1.0
+---
+camera_matrix: !!opencv-matrix
+   rows: 3
+   cols: 3
+   dt: d
+   data: [ 303.34009006384287, 0., 486.49280066241465, 0.,
+       322.29678244636966, 323.88095214561167, 0., 0., 1. ]
+dist_coeffs: !!opencv-matrix
+   rows: 4
+   cols: 1
+   dt: d
+   data: [ -0.035510560636666778, -0.019848228876245811,
+       0.026080053057044101, -0.009718376274232875 ]
+resolution: !!opencv-matrix
+   rows: 2
+   cols: 1
+   dt: i
+   data: [ 960, 640 ]
+project_matrix: !!opencv-matrix
+   rows: 3
+   cols: 3
+   dt: d
+   data: [ 6.3799923740050835, 16.871374875216709, -2157.4550559788222,
+       0.1381019251739172, 12.020306417876178, -1013.578058386105,
+       -0.00012133989444899759, 0.019611953876077309, 1. ]
+scale_xy: !!opencv-matrix
+   rows: 2
+   cols: 1
+   dt: f
+   data: [ 1., 1. ]
+shift_xy: !!opencv-matrix
+   rows: 2
+   cols: 1
+   dt: f
+   data: [ 0., 0. ]

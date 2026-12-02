@@ -2,7 +2,7 @@ from queue import Queue
 import cv2
 from PyQt5.QtCore import (QThread, QTime, QMutex, pyqtSignal, QMutexLocker)
 
-from structures import ThreadStatisticsData
+from src.sks_bev.surround_view.structures import ThreadStatisticsData
 
 
 class BaseThread(QThread):

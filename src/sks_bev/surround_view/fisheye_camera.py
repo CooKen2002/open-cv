@@ -3,7 +3,7 @@ import numpy as np
 import cv2
 
 # from . import param_settings as settings
-import sks_param_settings as settings
+import src.sks_bev.surround_view.sks_param_settings as settings
 
 class FisheyeCameraModel(object):
 

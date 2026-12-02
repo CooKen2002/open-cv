@@ -1,27 +1,24 @@
-# src/bev
-
 import os
 import numpy as np
 import cv2
 from PIL import Image
-from .birdview import BirdView
-from .simple_gui import display_image
-from .fisheye_camera import FisheyeCameraModel
-from . import sks_param_settings as settings
+from surround_view import FisheyeCameraModel, display_image, BirdView
+import surround_view.param_settings as settings
 
 
 def main():
     names = settings.camera_names
-    images = [os.path.join(os.getcwd(), "assets/images/bev_test", name + ".jpg") for name in names]
+    images = [os.path.join(os.getcwd(), "images", name + ".png") for name in names]
     yamls = [os.path.join(os.getcwd(), "yaml", name + ".yaml") for name in names]
     camera_models = [FisheyeCameraModel(camera_file, camera_name) for camera_file, camera_name in zip (yamls, names)]
 
     projected = []
     for image_file, camera in zip(images, camera_models):
         img = cv2.imread(image_file)
-        # img = camera.undistort(img)
+        img = camera.undistort(img)
         img = camera.project(img)
         img = camera.flip(img)
+        print(img.shape[:2])
         projected.append(img)
 
     birdview = BirdView()
@@ -31,7 +28,6 @@ def main():
     birdview.make_white_balance()
     birdview.copy_car_image()
     ret = display_image("BirdView Result", birdview.image)
-
     if ret > 0:
         Image.fromarray((Gmat * 255).astype(np.uint8)).save("weights.png")
         Image.fromarray(Mmat.astype(np.uint8)).save("masks.png")

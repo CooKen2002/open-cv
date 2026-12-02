@@ -3,10 +3,10 @@ import cv2
 import numpy as np
 from PIL import Image
 
-import sks_param_settings as settings
-from fisheye_camera import FisheyeCameraModel
-from simple_gui import display_image, PointSelector
-from birdview import BirdView
+import src.sks_bev.surround_view.sks_param_settings as settings
+from src.sks_bev.surround_view.fisheye_camera import FisheyeCameraModel
+from src.sks_bev.surround_view.simple_gui import display_image, PointSelector
+from src.sks_bev.surround_view.birdview import BirdView
 
 def project(image, project_matrix, project_shape):
     result = cv2.warpPerspective(image, project_matrix, project_shape)

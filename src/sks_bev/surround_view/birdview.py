@@ -4,11 +4,11 @@ import cv2
 from PIL import Image
 from PyQt5.QtCore import QMutex, QWaitCondition, QMutexLocker
 
-from .base_thread import BaseThread
-from .imagebuffer import Buffer
-from . import sks_param_settings as settings
-from .sks_param_settings import xl, xr, yt, yb
-from . import utils
+from src.sks_bev.surround_view.base_thread import BaseThread
+from src.sks_bev.surround_view.imagebuffer import Buffer
+import src.sks_bev.surround_view.sks_param_settings as settings
+from src.sks_bev.surround_view.sks_param_settings import xl, xr, yt, yb
+import src.sks_bev.surround_view.utils as utils
 
 class ProjectedImageBuffer(object):
 
