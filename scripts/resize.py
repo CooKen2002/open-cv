@@ -45,35 +45,36 @@ def resize_image_exact(
 
 
 if __name__ == "__main__":
-  W = 720
-  H = 1280
+  W = int(2560 / 2)
+  H = int(1440 / 2)
+  folder = "an1"
   resize_image_exact(
-      input_path="./assets/images/an1/right.jpg",
-      output_path="./assets/images/an1/right.jpg",
+      input_path=f"./assets/images/{folder}/right.jpg",
+      output_path=f"./assets/images/{folder}/right.jpg",
       width=W,
       height=H,
       keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
   )
   print("Resize right thành công!")
   resize_image_exact(
-      input_path="./assets/images/an1/left.jpg",
-      output_path="./assets/images/an1/left.jpg",
+      input_path=f"./assets/images/{folder}/left.jpg",
+      output_path=f"./assets/images/{folder}/left.jpg",
       width=W,
       height=H,
       keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
   )
   print("Resize left thành công!")
   resize_image_exact(
-      input_path="./assets/images/an1/back.jpg",
-      output_path="./assets/images/an1/back.jpg",
+      input_path=f"./assets/images/{folder}/back.jpg",
+      output_path=f"./assets/images/{folder}/back.jpg",
       width=W,
       height=H,
       keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
   )
   print("Resize back thành công!")
   resize_image_exact(
-      input_path="./assets/images/an1/front.jpg",
-      output_path="./assets/images/an1/front.jpg",
+      input_path=f"./assets/images/{folder}/front.jpg",
+      output_path=f"./assets/images/{folder}/front.jpg",
       width=W,
       height=H,
       keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền

@@ -10,13 +10,13 @@ px_per_cm = 3
 # --------------------------------------------------------------------
 # (shift_width, shift_height): how far away the birdview looks outside
 # of the calibration pattern in horizontal and vertical directions (cm)
-shift_w_cm = 20
-shift_h_cm = 20
+shift_w_cm = 60
+shift_h_cm = 60
 
 # size of the gap between the calibration pattern and the car
 # in horizontal and vertical directions (cm)
-inn_shift_w_cm = 20
-inn_shift_h_cm = 20
+inn_shift_w_cm = 13
+inn_shift_h_cm = 10
 
 # total width/height of the stitched image (cm)
 total_w_cm = 180 + 2 * shift_w_cm
@@ -84,10 +84,12 @@ project_keypoints = {
 }
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-car_image = cv2.imread(os.path.join(ROOT, "assets", "images", "bev_simu", "car.png"))
+# car_image = cv2.imread(os.path.join(ROOT, "assets", "images", "bev_simu", "car.png"))
+car_image = cv2.imread("E:/workspace/Cuong/open-cv/assets/images/bev_simu/car.png")
 car_width = xr - xl      # px
 car_heigth = yb - yt     # px
-car_image = cv2.resize(car_image, (car_width, car_heigth))
+print("car size w h",car_width, car_width)
+car_image = cv2.resize(car_image, (15*px_per_cm, 21*px_per_cm))
 
 
 # import os

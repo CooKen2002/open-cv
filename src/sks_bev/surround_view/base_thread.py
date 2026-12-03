@@ -2,11 +2,10 @@ from queue import Queue
 import cv2
 from PyQt5.QtCore import (QThread, QTime, QMutex, pyqtSignal, QMutexLocker)
 
-from src.sks_bev.surround_view.structures import ThreadStatisticsData
+from .structures import ThreadStatisticsData
 
 
 class BaseThread(QThread):
-
     """
     Base class for all types of threads (capture, processing, stitching, ...,
     etc). Mainly for collecting statistics of the threads.

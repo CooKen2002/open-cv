@@ -31,8 +31,7 @@ def convert_binary_to_bool(mask):
     Convert a binary image (only one channel and pixels are 0 or 255) to
     a bool one (all pixels are 0 or 1).
     """
-    # return (mask.astype(np.float) / 255.0).astype(int)
-    return (mask.astype(float) / 255.0).astype(int)
+    return (mask.astype(np.float64) / 255.0).astype(int)
 
 
 def adjust_luminance(gray, factor):
@@ -42,7 +41,7 @@ def adjust_luminance(gray, factor):
     return np.minimum((gray * factor), 255).astype(np.uint8)
 
 
-def get_mean_statistisc(gray, mask):
+def get_mean_statistics(gray, mask):
     """
     Get the total values of a gray image in a region defined by a mask matrix.
     The mask matrix must have values either 0 or 1.
@@ -51,7 +50,7 @@ def get_mean_statistisc(gray, mask):
 
 
 def mean_luminance_ratio(grayA, grayB, mask):
-    return get_mean_statistisc(grayA, mask) / get_mean_statistisc(grayB, mask)
+    return get_mean_statistics(grayA, mask) / get_mean_statistics(grayB, mask)
 
 
 def get_mask(img):
@@ -68,8 +67,6 @@ def get_overlap_region_mask(imA, imB):
     Given two images of the save size, get their overlapping region and
     convert this region to a mask array.
     """
-    print("imA:", imA.shape, imA.dtype)
-    print("imB:", imB.shape, imB.dtype)
     overlap = cv2.bitwise_and(imA, imB)
     mask = get_mask(overlap)
     mask = cv2.dilate(mask, np.ones((2, 2), np.uint8), iterations=2)
@@ -114,8 +111,7 @@ def get_weight_mask_matrix(imA, imB, dist_threshold=5):
     polyB = get_outmost_polygon_boundary(imB_diff)
 
     for y, x in zip(*indices):
-
-        #convert this x,y int an INT tuple
+        # opencv requires a tuple of ints
         xy_tuple = tuple([int(x), int(y)])
         distToB = cv2.pointPolygonTest(polyB, xy_tuple, True)
 

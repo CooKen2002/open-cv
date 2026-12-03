@@ -2,8 +2,8 @@ import os
 import numpy as np
 import cv2
 
-# from . import param_settings as settings
-import src.sks_bev.surround_view.sks_param_settings as settings
+from . import sks_param_settings as settings
+
 
 class FisheyeCameraModel(object):
 
@@ -33,13 +33,13 @@ class FisheyeCameraModel(object):
         self.dist_coeffs = fs.getNode("dist_coeffs").mat()
         self.resolution = fs.getNode("resolution").mat().flatten()
 
-        scale_xy = fs.getNode("scale_xy").mat()
-        if scale_xy is not None:
-            self.scale_xy = scale_xy
+        scale_xy = fs.getNode("scale_xy")
+        if not scale_xy.empty():
+            self.scale_xy = scale_xy.mat().flatten()
 
-        shift_xy = fs.getNode("shift_xy").mat()
-        if shift_xy is not None:
-            self.shift_xy = shift_xy
+        shift_xy = fs.getNode("shift_xy")
+        if not shift_xy.empty():
+            self.shift_xy = shift_xy.mat().flatten()
 
         project_matrix = fs.getNode("project_matrix").mat()
         if project_matrix is not None:
@@ -55,8 +55,8 @@ class FisheyeCameraModel(object):
         new_matrix[0, 2] += self.shift_xy[0]
         new_matrix[1, 2] += self.shift_xy[1]
         width, height = self.resolution
-        # self.undistort_maps = cv2.fisheye.initUndistortRectifyMap(
-        self.undistort_maps = cv2.initUndistortRectifyMap(
+
+        self.undistort_maps = cv2.fisheye.initUndistortRectifyMap(
             self.camera_matrix,
             self.dist_coeffs,
             np.eye(3),
