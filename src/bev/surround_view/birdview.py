@@ -5,8 +5,8 @@ from PIL import Image
 from PyQt5.QtCore import QMutex, QWaitCondition, QMutexLocker
 from .base_thread import BaseThread
 from .imagebuffer import Buffer
-from . import param_settings as settings
-from .param_settings import xl, xr, yt, yb
+from .sks_param_settings import xl, xr, yt, yb
+from . import sks_param_settings as settings
 from . import utils
 
 

@@ -6,7 +6,6 @@ from .structures import ThreadStatisticsData
 
 
 class BaseThread(QThread):
-
     """
     Base class for all types of threads (capture, processing, stitching, ...,
     etc). Mainly for collecting statistics of the threads.
