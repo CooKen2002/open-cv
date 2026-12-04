@@ -31,17 +31,13 @@ def main():
     images = [os.path.join(os.getcwd(), "assets/images/an1/", name + ".jpg") for name in camera_names]
 
     project_shapes = settings.project_shapes
-    
-    print(project_shapes)
     project_keypoints = settings.project_keypoints
-    print(settings.total_w, settings.total_h)
     projected = []
 
     for image_file, name in zip(images, camera_names):
         img = cv2.imread(image_file)
         gui = PointSelector(img, title=name)
         dst_points = project_keypoints[name]
-        print(dst_points)
         choice = gui.loop()
         if choice > 0:
             src = np.float32(gui.keypoints)
@@ -49,12 +45,13 @@ def main():
             project_matrix = cv2.getPerspectiveTransform(src, dst)
 
         proj_image = project(img, project_matrix, project_shapes[name])
-        # proj_image = flip(proj_image, name)
-        print(f"proj_image{name}", proj_image.shape[:2])
-        display_h, display_w = project_shapes[name]
-        display_image(f"{name}_projected", proj_image, width = display_w, height= display_h)
-        cv2.imwrite(f"./results/{name}.png", proj_image)
+        proj_image = flip(proj_image, name)
         projected.append(proj_image)
+
+        display_w, display_h = proj_image.shape[:2]
+        display_image(f"{name}_projected", proj_image, width = display_w, height= display_h)
+
+        cv2.imwrite(f"./results/{name}.png", proj_image)
         cv2.destroyAllWindows()
 
     try:
@@ -83,10 +80,8 @@ def main():
             if proj is None or proj.size == 0:
                 continue
 
-            # Đúng thứ tự: shape[:2] là (height, width)
             proj_h, proj_w = proj.shape[:2]
 
-            # Xác định tọa độ góc trên-trái (x, y) trên canvas
             if name == "front":
                 x, y = 0, 0
             elif name == "back":

@@ -54,33 +54,41 @@ yb = yb_cm * px_per_cm
 project_shapes = {
     "front": (total_w, yt),
     "back":  (total_w, yt),
-    "left":  (xl, total_h),
-    "right": (xl, total_h)
+    "left":  (total_h, xl),
+    "right": (total_h, xl)
 }
 
 # pixel locations of the four points to be chosen.
 # you must click these pixels in the same order when running
 # the get_projection_map.py script
 project_keypoints = {
-    "front":    [(shift_w + chess       , shift_h),
-                 (shift_w + chess * 2   , shift_h),
-                 (shift_w + chess       , shift_h + chess),
-                 (shift_w + chess * 2   , shift_h + chess)],
+    "front":[
+        (shift_w + chess    , shift_h),
+        (shift_w + chess * 2, shift_h),
+        (shift_w + chess    , shift_h + chess),
+        (shift_w + chess * 2, shift_h + chess),
+    ],
 
-    "back":     [(shift_w + chess       , inn_shift_h + chess),
-                 (shift_w + chess * 2   , inn_shift_h + chess),
-                 (shift_w + chess       , inn_shift_h),
-                 (shift_w + chess * 2   , inn_shift_h)],
+    "back":[
+        (shift_w + chess    , shift_h),
+        (shift_w + chess * 2, shift_h),
+        (shift_w + chess    , shift_h + chess),
+        (shift_w + chess * 2, shift_h + chess),
+    ],
 
-    "left":     [(shift_w               , shift_h + chess * 2),
-                 (shift_w               , shift_h + chess),
-                 (shift_w + chess       , shift_h + chess * 2),
-                 (shift_w + chess       , shift_h + chess)],
+    "left":[
+        (shift_h + chess    , shift_w),
+        (shift_h + chess * 2, shift_w),
+        (shift_h + chess    , shift_w + chess),
+        (shift_h + chess * 2, shift_w + chess),
+    ],
 
-    "right":    [(inn_shift_w + chess   , shift_h + chess),
-                 (inn_shift_w + chess   , shift_h + chess * 2),
-                 (inn_shift_w           , shift_h + chess),
-                 (inn_shift_w           , shift_h + chess * 2)],
+    "right":[
+        (shift_h + chess    , shift_w),
+        (shift_h + chess * 2, shift_w),
+        (shift_h + chess    , shift_w + chess),
+        (shift_h + chess * 2, shift_w + chess),
+    ],
 }
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -89,7 +97,7 @@ car_image = cv2.imread("E:/workspace/Cuong/open-cv/assets/images/bev_simu/car.pn
 car_width = xr - xl      # px
 car_heigth = yb - yt     # px
 print("car size w h",car_width, car_width)
-car_image = cv2.resize(car_image, (15*px_per_cm, 21*px_per_cm))
+car_image = cv2.resize(car_image, (car_width, car_heigth))
 
 
 # import os
