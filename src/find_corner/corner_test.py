@@ -401,7 +401,7 @@ class FourPointSelectorGUI:
 
 
 if __name__ == "__main__":
-    img_path = "assets/images/find_corner/2.jpg"
+    img_path = "assets/images/find_corner/two_black_rec.jpg"
     img = cv2.imread(img_path)
     if img is None or img.size == 0:
         raise FileNotFoundError(f"{img_path} reading failed")

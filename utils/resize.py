@@ -81,8 +81,8 @@ if __name__ == "__main__":
     # )
     # print("Resize front thành công!")
     resize_image_exact(
-        input_path=f"./assets/images/{folder}/2.jpg",
-        output_path=f"./assets/images/{folder}/2.jpg",
+        input_path=f"./assets/images/{folder}/two_black_rec.jpg",
+        output_path=f"./assets/images/{folder}/two_black_rec.jpg",
         width=W,
         height=H,
         keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
