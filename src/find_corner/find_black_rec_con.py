@@ -13,8 +13,8 @@ Dùng:
     Sửa IMAGE_PATH / THRESH / OUT_DIR / SHOW / USE_GUI ở đầu file rồi chạy:
     python detect_black_rect_corners.py
 
-    USE_GUI = True : mở cửa sổ, click 4 điểm quanh một ô đen (ROI), script detect trong vùng đó.
-                     Phím: z = undo | r = reset | Enter/Space = chạy lại | s = lưu ô hiện tại | q = thoát
+    USE_GUI = True : mở cửa sổ, click 4 điểm quanh một hoặc nhiều ô đen (ROI), script detect mọi ô trong vùng đó.
+                     Phím: z = undo | r = reset | Enter/Space = chạy lại | s = lưu kết quả hiện tại | q = thoát
                      Thanh "thresh": 0 = Otsu tự động, kéo để ép ngưỡng (ROI tự detect lại).
     USE_GUI = False: tự tìm tất cả ô đen trên cả ảnh.
 
@@ -29,12 +29,13 @@ import cv2
 import numpy as np
 
 # --- Cấu hình ---------------------------------------------------------------
-IMAGE_PATH = "assets/images/find_corner/two_black_rec.jpg"
+IMAGE_PATH = "assets/images/find_corner/two_black_rec_2.jpg"
 THRESH = None        # None = tự chọn bằng Otsu; hoặc ép một số (vd 140) nếu Otsu chọn sai
 OUT_DIR = "results"  # nơi lưu ảnh kết quả, mask và json
 SHOW = True          # (chế độ tự động) True: mở cửa sổ hiển thị kết quả
 USE_GUI = True      # True: chọn ROI bằng chuột rồi detect trong vùng đó; False: tự động toàn ảnh
 
+MAX_REC = 5
 
 # ----------------------------------------------------------------------------
 # Tiện ích hình học
@@ -227,7 +228,7 @@ def draw_result(img: np.ndarray, rects) -> np.ndarray:
 
 
 class FourPointSelectorGUI:
-    """Click 4 điểm quanh một ô đen (ROI) rồi detect góc của ô đó trong vùng đã chọn."""
+    """Click 4 điểm quanh một hoặc nhiều ô đen (ROI) rồi detect góc của mọi ô trong vùng đã chọn."""
 
     TRACKBAR = "thresh (0=Otsu)"
     NAMES = ("TL", "TR", "BR", "BL")
@@ -240,9 +241,9 @@ class FourPointSelectorGUI:
         self.stem = stem
         self.points: list[tuple[int, int]] = []
         self.thresh = int(THRESH or 0)          # 0 = Otsu tự động
-        self.rect: np.ndarray | None = None     # kết quả detect gần nhất (4, 2)
+        self.rects: list[np.ndarray] = []       # các ô detect được ở lần chạy gần nhất, mỗi ô (4, 2)
         self.mask: np.ndarray | None = None
-        self.saved: list[np.ndarray] = []       # các ô đã lưu bằng phím 's'
+        self.saved: list[np.ndarray] = []       # tất cả ô đã lưu bằng phím 's'
         self.should_detect = False
 
     # --- sự kiện -----------------------------------------------------------
@@ -260,37 +261,37 @@ class FourPointSelectorGUI:
     # --- xử lý -------------------------------------------------------------
     def _detect(self):
         rects, mask = detect_black_rect_corners(
-            self.img, thresh=self.thresh or None, roi=self.points, max_rects=2)
+            self.img, thresh=self.thresh or None, roi=self.points)
         self.mask = mask
-        self.rect = rects[0] if rects else None
+        self.rects = rects
         print(f"4 ROI points: {self.points}")
-        if self.rect is None:
+        print(f"Found {len(rects)} black rectangle(s) in ROI")
+        if not rects:
             print("Không thấy ô đen trong ROI: thử vẽ ROI rộng hơn (gồm cả viền giấy trắng) "
                   "hoặc kéo thanh thresh.")
-        else:
-            for name, (x, y) in zip(self.NAMES, self.rect):
-                print(f"{name}: ({x:.2f}, {y:.2f})")
+        for r, quad in enumerate(rects):
+            for name, (x, y) in zip(self.NAMES, quad):
+                print(f"R{r}-{name}: ({x:.2f}, {y:.2f})")
         cv2.imshow("black_mask_in_roi", mask)
 
     def _save(self):
-        if self.rect is None:
+        if not self.rects:
             print("Chưa có kết quả để lưu.")
             return
-        self.saved.append(self.rect)
+        self.saved.extend(self.rects)
         out = Path(self.out_dir)
         out.mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(out / f"{self.stem}_roi_corners.png"), draw_result(self.img, self.saved))
         with open(out / f"{self.stem}_roi_corners.json", "w", encoding="utf-8") as f:
             json.dump({"order": list(self.NAMES), "rects": [q.tolist() for q in self.saved]},
                       f, indent=2)
-        print(f"Saved ROI #{len(self.saved)} -> {out}")
+        print(f"Saved {len(self.rects)} rect(s), total {len(self.saved)} -> {out}")
         self.points.clear()
-        self.rect = None
+        self.rects = []
 
     # --- vẽ ----------------------------------------------------------------
     def _render(self) -> np.ndarray:
-        rects = self.saved + ([self.rect] if self.rect is not None else [])
-        canvas = draw_result(self.img, rects)
+        canvas = draw_result(self.img, self.saved + self.rects)
 
         for idx, (px, py) in enumerate(self.points):
             cv2.circle(canvas, (px, py), 6, (0, 255, 255), -1)
@@ -302,7 +303,7 @@ class FourPointSelectorGUI:
             cv2.polylines(canvas, [pts_arr], isClosed=len(self.points) == 4,
                           color=(0, 200, 0), thickness=2, lineType=cv2.LINE_AA)
 
-        help_text = "Click: 4 pts quanh o den | z: undo | r: reset | Enter: run | s: save | q: quit"
+        help_text = "Click: 4 pts quanh cac o den | z: undo | r: reset | Enter: run | s: save | q: quit"
         cv2.rectangle(canvas, (0, 0), (canvas.shape[1], 28), (25, 25, 25), -1)
         cv2.putText(canvas, help_text, (10, 19), cv2.FONT_HERSHEY_SIMPLEX, 0.52,
                     (255, 255, 255), 1, cv2.LINE_AA)
@@ -325,10 +326,10 @@ class FourPointSelectorGUI:
             elif key in (ord("z"), ord("u")):
                 if self.points:
                     self.points.pop()
-                self.rect = None
+                self.rects = []
             elif key == ord("r"):
                 self.points.clear()
-                self.rect = None
+                self.rects = []
             elif key in (13, 32):
                 if len(self.points) == 4:
                     self.should_detect = True
@@ -348,7 +349,7 @@ def main(image_path: str = IMAGE_PATH, thresh: int | None = THRESH,
         FourPointSelectorGUI(img, out_dir=out_dir, stem=Path(image_path).stem).run()
         return
 
-    rects, mask = detect_black_rect_corners(img, thresh=thresh)
+    rects, mask = detect_black_rect_corners(img, thresh=thresh, max_rects=MAX_REC)
     vis = draw_result(img, rects)
 
     names = ("TL", "TR", "BR", "BL")
