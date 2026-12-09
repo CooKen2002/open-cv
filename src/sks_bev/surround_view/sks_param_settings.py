@@ -15,8 +15,8 @@ shift_h_cm = 60
 
 # size of the gap between the calibration pattern and the car
 # in horizontal and vertical directions (cm)
-inn_shift_w_cm = 13
-inn_shift_h_cm = 10
+inn_shift_w_cm = 0
+inn_shift_h_cm = 0
 
 # total width/height of the stitched image (cm)
 total_w_cm = 180 + 2 * shift_w_cm
@@ -65,8 +65,8 @@ project_keypoints = {
     "front":[
         (shift_w + chess    , shift_h),
         (shift_w + chess * 2, shift_h),
-        (shift_w + chess    , shift_h + chess),
-        (shift_w + chess * 2, shift_h + chess),
+        (shift_w + chess    , shift_h + chess / 2),
+        (shift_w + chess * 2, shift_h + chess / 2),
     ],
 
     "back":[
@@ -96,7 +96,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 car_image = cv2.imread("E:/workspace/Cuong/open-cv/assets/images/bev_simu/car.png")
 car_width = xr - xl      # px
 car_heigth = yb - yt     # px
-print("car size w h",car_width, car_width)
+print("car size w h",car_width, car_heigth)
 car_image = cv2.resize(car_image, (car_width, car_heigth))
 
 
