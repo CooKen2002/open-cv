@@ -29,7 +29,7 @@ def flip(image, camera_name):
 
 def projection_maps():
     camera_names = settings.camera_names
-    images = [os.path.join(os.getcwd(), "assets/images/sks_no_fisheye/", name + ".jpg ") for name in camera_names]
+    images = [os.path.join(os.getcwd(), "assets/images/no_fisheye_gr/", name + ".jpg ") for name in camera_names]
 
     project_shapes = settings.project_shapes
     project_keypoints = settings.project_keypoints
@@ -120,6 +120,103 @@ def projection_maps():
         display_image("fallback bev", canvas, width=total_w, height=total_h)
         cv2.destroyAllWindows()
 
+SRC_POINTS = {
+    "front": [(397, 288), (935, 287), (361, 323), (984, 321)],
+    "back":  [(361, 212), (953, 223), (313, 256), (999, 269)],
+    "left":  [(338, 229), (991, 256), (261, 331), (1034, 370)],
+    "right": [(364, 165), (1005, 153), (333, 278), (1081, 259)],
+}
+
+def projection_maps_nopoint():
+    camera_names = settings.camera_names
+    images = [os.path.join(os.getcwd(), "assets/images/no_fisheye_gr/", name + ".jpg ") for name in camera_names]
+
+    project_shapes = settings.project_shapes
+    project_keypoints = settings.project_keypoints
+
+    projected = []
+    project_matrices = {}
+
+    for image_file, name in zip(images, camera_names):
+        img = cv2.imread(image_file)
+        dst_points = project_keypoints[name]
+        src_points = SRC_POINTS[name]
+
+        src = np.float32(src_points)
+        dst = np.float32(dst_points)
+
+        project_matrix = cv2.getPerspectiveTransform(src, dst)
+        project_matrices[name] = project_matrix
+
+        proj_image = project(img, project_matrix, project_shapes[name])
+        proj_image = flip(proj_image, name)
+        projected.append(proj_image)
+
+        display_w, display_h = proj_image.shape[:2]
+        display_image(f"{name}_projected", proj_image, width = display_w, height= display_h)
+
+        cv2.imwrite(f"./results/{name}.png", proj_image)
+        cv2.destroyAllWindows()
+
+    try:
+        birdview = BirdView()
+        Gmat, Mmat = birdview.get_weights_and_masks(projected)
+        birdview.update_frames(projected)
+
+        birdview.make_luminance_balance().stitch_all_parts()
+        birdview.make_white_balance()
+        birdview.copy_car_image()
+
+        ret = display_image("BirdView Result", birdview.image, width=settings.total_w, height=settings.total_h)
+        cv2.imwrite("./results/finalbev.png", birdview.image)
+
+        if ret > 0:
+            Image.fromarray((Gmat * 255).astype(np.uint8)).save("weights.png")
+            Image.fromarray(Mmat.astype(np.uint8)).save("masks.png")
+            np.savez("project_matrices.npz", **project_matrices)
+
+    except Exception as e:
+        print(f"BirdView gặp lỗi: {e}")
+        total_h = settings.total_h
+        total_w = settings.total_w
+        canvas = np.zeros((total_h, total_w, 3), dtype=np.uint8)
+
+        for name, proj in zip(camera_names, projected):
+            if proj is None or proj.size == 0:
+                continue
+
+            proj_h, proj_w = proj.shape[:2]
+
+            if name == "front":
+                x, y = 0, 0
+            elif name == "back":
+                x, y = 0, total_h - proj_h
+            elif name == "left":
+                x, y = 0, 0
+            elif name == "right":
+                x, y = total_w - proj_w, 0
+            else:
+                print(f"Camera không xác định: {name}")
+                continue
+
+            # Giới hạn tọa độ trong phạm vi canvas (0..total_w, 0..total_h)
+            x1 = max(0, x)
+            y1 = max(0, y)
+            x2 = min(total_w, x + proj_w)
+            y2 = min(total_h, y + proj_h)
+
+            if x2 > x1 and y2 > y1:
+                crop_x1 = x1 - x
+                crop_y1 = y1 - y
+                crop_x2 = crop_x1 + (x2 - x1)
+                crop_y2 = crop_y1 + (y2 - y1)
+                canvas[y1:y2, x1:x2] = proj[crop_y1:crop_y2, crop_x1:crop_x2]
+
+        cv2.imwrite("./results/fallback_bev.png", canvas)
+        display_image("fallback bev", canvas, width=total_w, height=total_h)
+        cv2.destroyAllWindows()
+
+
 def demo(save_path=None, show=True):
     names = settings.camera_names  # front, back, left, right
     data = np.load("project_matrices.npz")
@@ -189,5 +286,6 @@ def demo(save_path=None, show=True):
 
 if __name__ == "__main__":
     if not Path("project_matrices.npz").is_file():
-        projection_maps()   
-    demo("results/bev.mp4")  
+        # projection_maps()   
+        projection_maps_nopoint()
+    # demo("results/bev.mp4")  

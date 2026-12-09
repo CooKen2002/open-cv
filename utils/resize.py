@@ -45,46 +45,46 @@ def resize_image_exact(
 
 
 if __name__ == "__main__":
-    W = int(2340 / 2)
-    H = int(1074 / 2)
-    folder = "find_corner"
-    # resize_image_exact(
-    #     input_path=f"./assets/images/{folder}/right.jpg",
-    #     output_path=f"./assets/images/{folder}/right.jpg",
-    #     width=W,
-    #     height=H,
-    #     keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
-    # )
-    # print("Resize right thành công!")
-    # resize_image_exact(
-    #     input_path=f"./assets/images/{folder}/left.jpg",
-    #     output_path=f"./assets/images/{folder}/left.jpg",
-    #     width=W,
-    #     height=H,
-    #     keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
-    # )
-    # print("Resize left thành công!")
-    # resize_image_exact(
-    #     input_path=f"./assets/images/{folder}/back.jpg",
-    #     output_path=f"./assets/images/{folder}/back.jpg",
-    #     width=W,
-    #     height=H,
-    #     keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
-    # )
-    # print("Resize back thành công!")
-    # resize_image_exact(
-    #     input_path=f"./assets/images/{folder}/front.jpg",
-    #     output_path=f"./assets/images/{folder}/front.jpg",
-    #     width=W,
-    #     height=H,
-    #     keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
-    # )
-    # print("Resize front thành công!")
+    W = int(2560 / 2)
+    H = int(1190 / 2)
+    folder = "no_fisheye_gr"
     resize_image_exact(
-        input_path=f"./assets/images/{folder}/two_black_rec_2.jpg",
-        output_path=f"./assets/images/{folder}/two_black_rec_2.jpg",
+        input_path=f"./assets/images/{folder}/right.jpg",
+        output_path=f"./assets/images/{folder}/right.jpg",
         width=W,
         height=H,
         keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
     )
-    print("Resize folder thành công!")
+    print("Resize right thành công!")
+    resize_image_exact(
+        input_path=f"./assets/images/{folder}/left.jpg",
+        output_path=f"./assets/images/{folder}/left.jpg",
+        width=W,
+        height=H,
+        keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
+    )
+    print("Resize left thành công!")
+    resize_image_exact(
+        input_path=f"./assets/images/{folder}/back.jpg",
+        output_path=f"./assets/images/{folder}/back.jpg",
+        width=W,
+        height=H,
+        keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
+    )
+    print("Resize back thành công!")
+    resize_image_exact(
+        input_path=f"./assets/images/{folder}/front.jpg",
+        output_path=f"./assets/images/{folder}/front.jpg",
+        width=W,
+        height=H,
+        keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
+    )
+    print("Resize front thành công!")
+    # resize_image_exact(
+    #     input_path=f"./assets/images/{folder}/two_black_rec_2.jpg",
+    #     output_path=f"./assets/images/{folder}/two_black_rec_2.jpg",
+    #     width=W,
+    #     height=H,
+    #     keep_aspect_ratio=False,  # Đổi thành True nếu muốn giữ tỷ lệ và thêm viền
+    # )
+    # print("Resize folder thành công!")

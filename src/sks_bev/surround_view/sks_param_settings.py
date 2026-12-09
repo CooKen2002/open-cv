@@ -2,16 +2,21 @@ import os
 import cv2
 
 
-camera_names = ["front", "back", "left", "right"]
+camera_names = [
+    "left", 
+    "right",
+    "front", 
+    "back", 
+]
 
-px_per_cm = 3
+px_per_cm = 5
 # --------------------------------------------------------------------
 # LAYOUT IN CENTIMETRES (physical size on the floor)
 # --------------------------------------------------------------------
 # (shift_width, shift_height): how far away the birdview looks outside
 # of the calibration pattern in horizontal and vertical directions (cm)
-shift_w_cm = 60
-shift_h_cm = 60
+shift_w_cm = 0
+shift_h_cm = 0
 
 # size of the gap between the calibration pattern and the car
 # in horizontal and vertical directions (cm)
@@ -19,15 +24,15 @@ inn_shift_w_cm = 0
 inn_shift_h_cm = 0
 
 # total width/height of the stitched image (cm)
-total_w_cm = 180 + 2 * shift_w_cm
-total_h_cm = 180 + 2 * shift_h_cm
+total_w_cm = 130 + 2 * shift_w_cm
+total_h_cm = 120 + 2 * shift_h_cm
 
-chess_cm = 60
+chess_cm = 10
 # four corners of the rectangular region occupied by the car (cm)
 # top-left (x_left, y_top), bottom-right (x_right, y_bottom)
-xl_cm = shift_w_cm + chess_cm + inn_shift_w_cm
+xl_cm = shift_w_cm + chess_cm * 4 + inn_shift_w_cm
 xr_cm = total_w_cm - xl_cm
-yt_cm = shift_h_cm + chess_cm + inn_shift_h_cm
+yt_cm = shift_h_cm + chess_cm * 4 + inn_shift_h_cm
 yb_cm = total_h_cm - yt_cm
 
 # --------------------------------------------------------------------
@@ -63,31 +68,31 @@ project_shapes = {
 # the get_projection_map.py script
 project_keypoints = {
     "front":[
-        (shift_w + chess    , shift_h),
-        (shift_w + chess * 2, shift_h),
-        (shift_w + chess    , shift_h + chess / 2),
-        (shift_w + chess * 2, shift_h + chess / 2),
+        (shift_w + chess    , shift_h + chess),
+        (shift_w + chess * 12, shift_h + chess),
+        (shift_w + chess    , shift_h + chess * 4),
+        (shift_w + chess * 12, shift_h + chess * 4),
     ],
 
     "back":[
-        (shift_w + chess    , shift_h),
-        (shift_w + chess * 2, shift_h),
         (shift_w + chess    , shift_h + chess),
-        (shift_w + chess * 2, shift_h + chess),
+        (shift_w + chess * 12, shift_h + chess),
+        (shift_w + chess    , shift_h + chess * 4),
+        (shift_w + chess * 12, shift_h + chess * 4),
     ],
 
     "left":[
-        (shift_h + chess    , shift_w),
-        (shift_h + chess * 2, shift_w),
         (shift_h + chess    , shift_w + chess),
-        (shift_h + chess * 2, shift_w + chess),
+        (shift_h + chess * 11, shift_w + chess),
+        (shift_h + chess    , shift_w + chess * 4),
+        (shift_h + chess * 11, shift_w + chess * 4),
     ],
 
     "right":[
-        (shift_h + chess    , shift_w),
-        (shift_h + chess * 2, shift_w),
         (shift_h + chess    , shift_w + chess),
-        (shift_h + chess * 2, shift_w + chess),
+        (shift_h + chess * 11, shift_w + chess),
+        (shift_h + chess    , shift_w + chess * 4),
+        (shift_h + chess * 11, shift_w + chess * 4),
     ],
 }
 
