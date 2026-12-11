@@ -4,6 +4,8 @@ import numpy as np
 import cv2
 from pathlib import Path
 
+from surround_view import param_settings as settings
+
 TARGET_DIR = os.path.join(os.getcwd(), "yaml/")
 DEFAULT_PARAM_FILE = os.path.join(TARGET_DIR, "camera_params.yaml")
 
@@ -87,12 +89,11 @@ def calibrate_with_image(
     if not folder.is_dir():
         raise FileNotFoundError(f"Không tìm thấy thư mục: {folder_path}")
 
-    views = ["front", "back", "left", "right"]
     objpoints = []
     imgpoints = []
 
-    for view in views:
-        p = folder / f"{view}.{extension}"
+    for name in settings.camera_names:
+        p = folder / f"{name}.{extension}"
         if not p.is_file():
             print(f"Không tìm thấy {p}")
             continue
@@ -113,11 +114,11 @@ def calibrate_with_image(
             if debug:
                 vis = img.copy()
                 cv2.drawChessboardCorners(vis, grid, corners, found)
-                cv2.imshow(f"Chessboard - {view}", vis)
+                cv2.imshow(f"Chessboard - {name}", vis)
                 cv2.waitKey(0)
                 cv2.destroyAllWindows()
         else:
-            print(f"Không tìm thấy bàn cờ ở {view}")
+            print(f"Không tìm thấy bàn cờ ở {name}")
 
         result = calibrate(objpoints, imgpoints, resolution, fisheye)
         if result is None:
@@ -125,8 +126,8 @@ def calibrate_with_image(
             return
 
         res_out, K, D = result
-        save_data(f"{output_path}/{view}.yaml", res_out, K, D)
-        print(f"Đã lưu thông số vào: {output_path}/{view}.yaml")
+        save_data(f"{output_path}/{name}.yaml", res_out, K, D)
+        print(f"Đã lưu thông số vào: {output_path}/{name}.yaml")
 
 def calibrate_with_video(folder_path, grid, resolution, framestep, output_path, fisheye, debug):
     #TODO: làm với video có bàn cờ -> đọc từng frame 
