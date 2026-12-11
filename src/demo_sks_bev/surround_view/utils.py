@@ -1,30 +1,54 @@
 import cv2
 import numpy as np
+from . import param_settings as settings
+from param_settings import xl, xr, yb, yt
+
+def FI(front_image):
+    return front_image[:, :xl]
 
 
-def gstreamer_pipeline(cam_id=0,
-                       capture_width=960,
-                       capture_height=640,
-                       framerate=60,
-                       flip_method=2):
-    """
-    Use libgstreamer to open csi-cameras.
-    """
-    return ("nvarguscamerasrc sensor-id={} ! ".format(cam_id) + \
-            "video/x-raw(memory:NVMM), "
-            "width=(int)%d, height=(int)%d, "
-            "format=(string)NV12, framerate=(fraction)%d/1 ! "
-            "nvvidconv flip-method=%d ! "
-            "video/x-raw, format=(string)BGRx ! "
-            "videoconvert ! "
-            "video/x-raw, format=(string)BGR ! appsink"
-            % (capture_width,
-               capture_height,
-               framerate,
-               flip_method
-            )
-    )
+def FII(front_image):
+    return front_image[:, xr:]
 
+
+def FM(front_image):
+    return front_image[:, xl:xr]
+
+
+def BIII(back_image):
+    return back_image[:, :xl]
+
+
+def BIV(back_image):
+    return back_image[:, xr:]
+
+
+def BM(back_image):
+    return back_image[:, xl:xr]
+
+
+def LI(left_image):
+    return left_image[:yt, :]
+
+
+def LIII(left_image):
+    return left_image[yb:, :]
+
+
+def LM(left_image):
+    return left_image[yt:yb, :]
+
+
+def RII(right_image):
+    return right_image[:yt, :]
+
+
+def RIV(right_image):
+    return right_image[yb:, :]
+
+
+def RM(right_image):
+    return right_image[yt:yb, :]
 
 def convert_binary_to_bool(mask):
     """

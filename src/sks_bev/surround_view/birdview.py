@@ -9,7 +9,6 @@ from .sks_param_settings import xl, xr, yt, yb
 from . import sks_param_settings as settings
 from . import utils
 
-
 class ProjectedImageBuffer(object):
 
     """

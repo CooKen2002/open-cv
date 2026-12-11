@@ -1,0 +1,13 @@
+demo1
+
+4 ảnh front left back right (có bàn cờ với mỗi ảnh) vùng giao ít
+
+calibrate: 
+python src\demo_sks_bev\calibrate_camera.py -i assets\images\demo1 -r 1170x537 -grid 8x5 -o yaml/demo1 --debug    
+
+projection maps:
+python src\demo_sks_bev\calibrate_camera.py -i assets\images\demo1 -o yaml/demo1 -r 2340x1074 -grid 8x5 
+
+get_weight_and_mask:
+python src\demo_sks_bev\calibrate_camera.py -i assets\images\demo1 -o yaml/demo1 -r 2340x1074 -grid 8x5 
+
