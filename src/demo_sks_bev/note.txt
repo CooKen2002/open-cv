@@ -1,13 +1,29 @@
 demo1
 
 4 ảnh front left back right (có bàn cờ với mỗi ảnh) vùng giao ít
+Chạy tất cả lệnh từ thư mục gốc repo.
 
-calibrate: 
-python src\demo_sks_bev\calibrate_camera.py -i assets\images\demo1 -r 1170x537 -grid 8x5 -o yaml/demo1 --debug    
+1. calibrate -> yaml/demo1/{front,back,left,right}.yaml
+python src\demo_sks_bev\calibrate_camera.py -i assets\images\demo1 -o yaml\demo1 -ext jpg -r 1170x537 -grid 8x5 -fisheye --debug 
 
-projection maps:
-python src\demo_sks_bev\calibrate_camera.py -i assets\images\demo1 -o yaml/demo1 -r 2340x1074 -grid 8x5 
+2. projection maps (click 4 điểm / camera, kéo thả được, preview bev realtime) -> thêm project_matrix vào yaml
+python src\demo_sks_bev\get_projection_maps.py -i assets\images\demo1 -y yaml\demo1
+   tự detect 2 ô đen hai bên bàn cờ (mở GUI để kiểm tra/kéo chỉnh, Enter lưu):
+     ... --auto -grid 8x5
+   detect + lưu luôn không mở GUI, ảnh debug lưu vào -o:
+     ... --auto --yes -grid 8x5 -o results\demo1
+   setup ô đen: mỗi cam có bàn cờ ở giữa + 1 ô đen mỗi bên (4 ô đen ở 4 góc, dùng chung giữa 2 cam)
+     điểm 0..3 = TR ô đen trái, TL ô đen phải, BR ô đen trái, BL ô đen phải (theo hướng nhìn cam)
+     cạnh trong 2 ô đen thẳng hàng mép xe, cạnh xa cách mép xe đúng shift_* trong param_settings
+   chỉ làm lại 1 camera:  ... -camera front
+   ảnh undistort bị cắt nhiều: ... -camera front -scale 0.7 0.7 -shift 0 0
 
-get_weight_and_mask:
-python src\demo_sks_bev\calibrate_camera.py -i assets\images\demo1 -o yaml/demo1 -r 2340x1074 -grid 8x5 
+3. weights + masks -> yaml/demo1/weights.png, masks.png, results/bev.png
+python src\demo_sks_bev\get_weight_mask.py -i assets\images\demo1 -y yaml\demo1
 
+4. chạy
+python src\demo_sks_bev\run.py -y yaml\demo1 -i assets\images\demo1
+python src\demo_sks_bev\run.py -y yaml\demo1 -v assets\videos\demo1 -s results\bev.mp4
+python src\demo_sks_bev\run.py -y yaml\demo1 -l 0 1 2 3          (front back left right)
+
+Lưu ý: đổi param_settings.py (kích thước, px_per_cm) thì phải chạy lại bước 2 và 3.

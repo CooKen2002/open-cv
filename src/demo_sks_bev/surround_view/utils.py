@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 from . import param_settings as settings
-from param_settings import xl, xr, yb, yt
+from .param_settings import xl, xr, yb, yt
 
 def FI(front_image):
     return front_image[:, :xl]
@@ -118,6 +118,9 @@ def get_outmost_polygon_boundary(img):
         cv2.RETR_EXTERNAL,
         cv2.CHAIN_APPROX_SIMPLE)[-2:]
 
+    if len(cnts) == 0:
+        return None
+
     # get the contour with largest aera
     C = sorted(cnts, key=lambda x: cv2.contourArea(x), reverse=True)[0]
 
@@ -142,6 +145,10 @@ def get_weight_mask_matrix(imA, imB, dist_threshold=5):
 
     polyA = get_outmost_polygon_boundary(imA_diff)
     polyB = get_outmost_polygon_boundary(imB_diff)
+    if polyA is None or polyB is None:
+        # một ảnh phủ kín ảnh kia (hoặc không có ảnh) -> không trộn, ưu tiên ảnh A
+        print("Cảnh báo: không có vùng chuyển tiếp giữa 2 ảnh ở một góc, dùng ảnh A")
+        return G, overlapMask
 
     for y, x in zip(*indices):
         # opencv requires a tuple of ints
@@ -166,9 +173,10 @@ def make_white_balance(image):
     m2 = np.mean(G)
     m3 = np.mean(R)
     K = (m1 + m2 + m3) / 3
-    c1 = K / m1
-    c2 = K / m2
-    c3 = K / m3
+    eps = 1e-6
+    c1 = K / max(m1, eps)
+    c2 = K / max(m2, eps)
+    c3 = K / max(m3, eps)
     B = adjust_luminance(B, c1)
     G = adjust_luminance(G, c2)
     R = adjust_luminance(R, c3)

@@ -29,9 +29,9 @@ yb = total_h - shift_back - inn_shift_back
 
 project_shapes = {
     "front": (total_w, yt),
-    "back":  (total_w, yb),
+    "back":  (total_w, total_h - yb),
     "left":  (total_h, xl),
-    "right": (total_h, xr)
+    "right": (total_h, total_w - xr)
 }
 
 project_keypoints = {
@@ -56,5 +56,11 @@ project_keypoints = {
               (shift_front + car_area[1], shift_right)],
 }
 
-car_image = cv2.imread(os.path.join(os.getcwd(), "images", "car.png"))
+# tìm theo vị trí repo, không phụ thuộc thư mục chạy lệnh
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+CAR_IMAGE_PATH = os.path.join(ROOT_DIR, "assets", "images", "bev_simu", "car.png")
+
+car_image = cv2.imread(CAR_IMAGE_PATH)
+if car_image is None:
+    raise FileNotFoundError(f"Không tìm thấy ảnh xe: {CAR_IMAGE_PATH}")
 car_image = cv2.resize(car_image, (xr - xl, yb - yt))
