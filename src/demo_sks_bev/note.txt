@@ -1,29 +1,64 @@
-demo1
+SETUP MỘT BỘ CAM MỚI (chạy mọi lệnh từ thư mục gốc repo, <bộ> là tên bộ cam, vd xe1)
 
-4 ảnh front left back right (có bàn cờ với mỗi ảnh) vùng giao ít
-Chạy tất cả lệnh từ thư mục gốc repo.
+0. CHUẨN BỊ
+   - Xe đỗ trong car area, 4 cam gắn cố định, chĩa ra 4 hướng. Từ đây tới lúc chạy thật không xê dịch cam.
+   - 4 ô đen vuông ở 4 góc car area: một góc của ô chạm góc car area, cạnh thẳng hàng với mép car area.
+   - Nền phẳng, sáng đều, ô đen tương phản rõ với nền, không có vật tối to nằm gần ô đen.
 
-1. calibrate -> yaml/demo1/{front,back,left,right}.yaml
-python src\demo_sks_bev\calibrate_camera.py -i assets\images\demo1 -o yaml\demo1 -ext jpg -r 1170x537 -grid 8x5 -fisheye --debug 
+        [■]     (bàn cờ)     [■]
+           +---------------+
+           |               |
+     (bàn cờ)   car area   (bàn cờ)
+           |               |
+           +---------------+
+        [■]     (bàn cờ)     [■]
 
-2. projection maps (click 4 điểm / camera, kéo thả được, preview bev realtime) -> thêm project_matrix vào yaml
-python src\demo_sks_bev\get_projection_maps.py -i assets\images\demo1 -y yaml\demo1
-   tự detect 2 ô đen hai bên bàn cờ (mở GUI để kiểm tra/kéo chỉnh, Enter lưu):
-     ... --auto -grid 8x5
-   detect + lưu luôn không mở GUI, ảnh debug lưu vào -o:
-     ... --auto --yes -grid 8x5 -o results\demo1
-   setup ô đen: mỗi cam có bàn cờ ở giữa + 1 ô đen mỗi bên (4 ô đen ở 4 góc, dùng chung giữa 2 cam)
-     điểm 0..3 = TR ô đen trái, TL ô đen phải, BR ô đen trái, BL ô đen phải (theo hướng nhìn cam)
-     cạnh trong 2 ô đen thẳng hàng mép xe, cạnh xa cách mép xe đúng shift_* trong param_settings
-   chỉ làm lại 1 camera:  ... -camera front
-   ảnh undistort bị cắt nhiều: ... -camera front -scale 0.7 0.7 -shift 0 0
+   Lần đầu chạy bước 1 sẽ tạo yaml\<bộ>\rig.json mẫu. Điền các mục:
+     source        {"type": "live", "front": 0, "back": 1, "left": 2, "right": 3}
+                   hoặc {"type": "images", "path": "assets/images/<bộ>"}  (cũng dùng được "videos")
+     camera        fisheye true/false, resolution [w, h]. undistort tự bật với fisheye, tắt với cam thường
+     override      cam khác loại với cả bộ, vd {"back": {"fisheye": false}}
+     chess_grid    số góc TRONG của bàn cờ [cột, hàng]
+     car_area_cm   [rộng, dài] của car area = khoảng cách giữa các cạnh trong của ô đen
+     square_cm     cạnh ô đen. Không ghi thì hiểu là ô đen rộng đúng bằng shift_cm
+     shift_cm      bev nhìn xa bao nhiêu cm tính từ mép car area, theo từng hướng (>= square_cm)
+     inn_shift_cm  phần nền nhìn lấn vào trong car area
+     px_per_cm     độ nét ảnh bev (nhỏ hơn = nhẹ hơn)
 
-3. weights + masks -> yaml/demo1/weights.png, masks.png, results/bev.png
-python src\demo_sks_bev\get_weight_mask.py -i assets\images\demo1 -y yaml\demo1
+1. CALIBRATE -> yaml\<bộ>\{front,back,left,right}.yaml
+   python src\demo_sks_bev\calibrate_camera.py -y yaml\<bộ>
+     Fisheye: cầm bàn cờ đưa tới giữa ảnh, 4 mép, 4 góc, nghiêng nhiều hướng tới khi vùng xanh phủ rộng.
+     c: calibrate, q: huỷ, đủ 20 góc nhìn thì tự chạy. RMS nhỏ chưa đủ: phải phủ tới rìa ảnh.
+     Cam thường: không cần bàn cờ.
+     Dùng video đã quay: ... -v assets\videos\calib_<bộ>
+     Dùng nhiều ảnh:     ... -i <folder có front_01.jpg, front_02.jpg, ...>
 
-4. chạy
-python src\demo_sks_bev\run.py -y yaml\demo1 -i assets\images\demo1
-python src\demo_sks_bev\run.py -y yaml\demo1 -v assets\videos\demo1 -s results\bev.mp4
-python src\demo_sks_bev\run.py -y yaml\demo1 -l 0 1 2 3          (front back left right)
+2. PROJECTION MAPS -> thêm project_matrix vào yaml, lưu ảnh setup vào yaml\<bộ>\snapshots
+   python src\demo_sks_bev\get_projection_maps.py -y yaml\<bộ> --debug
+     0 = góc trên-phải ô trái     1 = góc trên-trái ô phải       (trên = xa xe)
+     2 = góc dưới-phải ô trái     3 = góc dưới-trái ô phải
+     Tool tự detect. Kéo để chỉnh, click để thêm điểm còn thiếu, 0-3 chọn điểm, d xoá, r xoá hết.
+     Góc nằm ngoài khung hình: chỉnh lại cam rồi nhấn c để chụp lại (live),
+     hoặc đặt điểm ước lượng lên viền xám quanh ảnh.
+     Làm lại 1 cam:                ... -camera front
+     Bỏ điểm cũ, detect lại:       ... --redetect
+     Ảnh undistort bị cắt nhiều:   ... -camera front -scale 0.7 0.7
 
-Lưu ý: đổi param_settings.py (kích thước, px_per_cm) thì phải chạy lại bước 2 và 3.
+3. MASK + WEIGHT -> yaml\<bộ>\weights.npz, results\<bộ>\bev.png
+   python src\demo_sks_bev\get_weight_mask.py -y yaml\<bộ> --debug
+     Ảnh debug: results\<bộ>\weights_FL/FR/BL/BR.png, blind.png (màu hồng = không cam nào thấy)
+     Thân xe lọt vào khung hình:   ... --exclude left right   (vẽ vùng cần loại)
+
+4. CHẠY
+   python src\demo_sks_bev\run.py -y yaml\<bộ>
+   python src\demo_sks_bev\run.py -y yaml\<bộ> -s results\<bộ>\bev.mp4
+     Mất một cam: vùng đó tô đen kèm chữ báo, tự kết nối lại.
+
+SỬA GÌ THÌ LÀM LẠI TỪ BƯỚC NÀO (chương trình tự chặn nếu quên)
+   loại cam, resolution, ống kính   -> 1, 2, 3
+   xê dịch cam (chương trình KHÔNG tự biết), scale/shift, số đo, px_per_cm   -> 2, 3
+   vẽ lại vùng thân xe              -> 3
+
+KHÁC
+   Test:                python src\demo_sks_bev\tests\run_tests.py
+   Chuyển yaml v0.1:    python src\demo_sks_bev\migrate_rig.py -y yaml\demo1 -i assets\images\demo1

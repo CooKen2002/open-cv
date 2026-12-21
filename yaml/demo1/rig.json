@@ -1,0 +1,35 @@
+{
+  "source": {
+    "type": "images",
+    "path": "assets/images/demo1"
+  },
+  "camera": {
+    "fisheye": false,
+    "resolution": [
+      1170,
+      537
+    ]
+  },
+  "override": {},
+  "chess_grid": [
+    8,
+    5
+  ],
+  "px_per_cm": 3,
+  "shift_cm": {
+    "front": 200,
+    "back": 200,
+    "left": 200,
+    "right": 200
+  },
+  "inn_shift_cm": {
+    "front": 10,
+    "back": 10,
+    "left": 10,
+    "right": 10
+  },
+  "car_area_cm": [
+    275,
+    550
+  ]
+}

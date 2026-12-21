@@ -1,58 +1,51 @@
 import os
 
-import cv2
 import numpy as np
 
-from . import param_settings as settings
-from .fisheye_camera import CameraModel
 from .birdview import BirdView
+from .fisheye_camera import CameraModel
+from .param_settings import camera_names, corners
+from .rig import RigError
 
-WEIGHTS_FILE = "weights.png"
-MASKS_FILE = "masks.png"
+REDO = "hãy chạy lại get_weight_mask.py"
 
 
-def load_camera_models(yaml_folder, require_projection=True):
-    """Đọc 4 file yaml -> dict {name: CameraModel}."""
-    models = {}
-    for name in settings.camera_names:
-        path = os.path.join(yaml_folder, f"{name}.yaml")
-        if not os.path.isfile(path):
-            raise FileNotFoundError(f"Thiếu {path}, hãy chạy calibrate_camera.py")
-        model = CameraModel(path, name)
-        if require_projection and model.project_matrix is None:
-            raise ValueError(f"{path} chưa có project_matrix, hãy chạy get_projection_maps.py")
-        models[name] = model
+def load_camera_models(rig, require_projection=True):
+    """Đọc 4 file yaml -> dict {cam: CameraModel}, chặn dữ liệu không khớp rig.json."""
+    models = {name: CameraModel(rig, name) for name in camera_names}
+    if require_projection:
+        for model in models.values():
+            model.check_projection()
     return models
 
 
 def project_all(models, frames):
-    """frames: dict {name: ảnh gốc} -> dict {name: ảnh đã undistort+project+flip}."""
-    return {name: models[name].process(frames[name]) for name in settings.camera_names}
+    """frames: dict {cam: ảnh hoặc None} -> dict {cam: ảnh đã undistort+project+flip hoặc None}."""
+    return {name: None if frames.get(name) is None else model.process(frames[name])
+            for name, model in models.items()}
 
 
-def save_weights_and_masks(yaml_folder, G, M):
-    """Lưu G (HxWx4, float 0..1) và M (HxWx4, 0/255) thành ảnh RGBA."""
-    g = cv2.cvtColor((G * 255).astype(np.uint8), cv2.COLOR_RGBA2BGRA)
-    m = cv2.cvtColor(M.astype(np.uint8), cv2.COLOR_RGBA2BGRA)
-    w_path = os.path.join(yaml_folder, WEIGHTS_FILE)
-    m_path = os.path.join(yaml_folder, MASKS_FILE)
-    cv2.imwrite(w_path, g)
-    cv2.imwrite(m_path, m)
-    return w_path, m_path
+def save_weights(rig, models, result):
+    data = {"layout_hash": rig.layout.hash}
+    for name, model in models.items():
+        data[f"camera_{name}"] = model.fingerprint
+    for corner, item in result.items():
+        data[f"G_{corner}"], data[f"M_{corner}"] = item["G"], item["overlap"]
+    np.savez_compressed(rig.weights_path, **data)
+    return rig.weights_path
 
 
-def load_birdview(yaml_folder):
-    """Tạo BirdView đã nạp sẵn weights/masks."""
-    w_path = os.path.join(yaml_folder, WEIGHTS_FILE)
-    m_path = os.path.join(yaml_folder, MASKS_FILE)
-    if not (os.path.isfile(w_path) and os.path.isfile(m_path)):
-        raise FileNotFoundError(f"Thiếu {w_path} / {m_path}, hãy chạy get_weight_mask.py")
-    bv = BirdView()
-    bv.load_weights_and_masks(w_path, m_path)
-    expected = (settings.yt, settings.xl)
-    if bv.weights[0].shape[:2] != expected:
-        raise ValueError(
-            f"weights.png không khớp param_settings hiện tại ({bv.weights[0].shape[:2]} != {expected}), "
-            "hãy chạy lại get_projection_maps.py và get_weight_mask.py"
-        )
-    return bv
+def load_birdview(rig, models):
+    """Tạo BirdView từ weights.npz, dừng nếu weights được tính từ config hoặc ma trận cũ."""
+    path = rig.weights_path
+    if not os.path.isfile(path):
+        raise RigError(f"Thiếu {path}, hãy chạy get_weight_mask.py")
+    with np.load(path, allow_pickle=False) as data:
+        if str(data["layout_hash"]) != rig.layout.hash:
+            raise RigError(f"{path} được tính với số đo khác rig.json hiện tại, {REDO}")
+        changed = [n for n, m in models.items() if str(data[f"camera_{n}"]) != m.fingerprint]
+        if changed:
+            raise RigError(f"Cam {', '.join(changed)} đã được setup lại sau khi tính {path}, {REDO}")
+        weights = {c: data[f"G_{c}"] for c, _, _ in corners}
+        masks = {c: data[f"M_{c}"] for c, _, _ in corners}
+    return BirdView(rig.layout, weights, masks)

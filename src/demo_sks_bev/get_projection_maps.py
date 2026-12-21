@@ -1,215 +1,207 @@
 """
-Chọn 4 điểm trên ảnh đã undistort để tính ma trận chiếu (project_matrix) cho từng camera.
-Ma trận được lưu thêm vào yaml/<dataset>/<camera>.yaml.
+Bước 2: lấy 4 điểm trên ảnh (đã undistort nếu bật) để tính ma trận chiếu cho từng cam.
 
-Thứ tự 4 điểm khớp với settings.project_keypoints[camera] (theo hướng nhìn camera, "trên" = xa xe):
+Tool tự detect góc ô đen, luôn mở GUI để kiểm tra, kéo chỉnh hoặc đặt thêm điểm còn thiếu.
+Thứ tự điểm (theo hướng nhìn của cam, "trên" = xa xe):
     0: góc trên-phải ô đen trái      1: góc trên-trái ô đen phải
     2: góc dưới-phải ô đen trái      3: góc dưới-trái ô đen phải
 
---auto: tự detect 2 ô đen hai bên bàn cờ, mở GUI với điểm đã detect để kiểm tra/kéo chỉnh.
---auto --yes: detect xong lưu luôn, không mở GUI.
-
 Ví dụ:
-    python src/demo_sks_bev/get_projection_maps.py -i assets/images/demo1 -y yaml/demo1
-    python src/demo_sks_bev/get_projection_maps.py -i assets/images/demo1 -y yaml/demo1 -camera front -scale 0.7 0.8 -shift -150 -100
-    python src/demo_sks_bev/get_projection_maps.py -i assets/images/demo2 -y yaml/demo2 --auto -grid 8x5 --debug -o results/demo2
+    python src/demo_sks_bev/get_projection_maps.py -y yaml/xe1
+    python src/demo_sks_bev/get_projection_maps.py -y yaml/xe1 -camera front --redetect --debug
 """
 import argparse
 import os
-from pathlib import Path
 
 import cv2
 import numpy as np
 
-import surround_view.param_settings as settings
-from surround_view import CameraModel, PointSelector, display_image, flip, project
-from surround_view.simple_gui import fit_to_screen
 from find_corners.black_squares import detect_black_squares
+from surround_view import CameraModel, PointSelector, RigError, display_image, flip, load_rig, project
+from surround_view.param_settings import camera_names, corners
+from surround_view.projection import POINT_LABELS, solve
+from surround_view.simple_gui import fit_to_screen
+from surround_view.sources import add_source_args, apply_source_args, open_stream
+from surround_view.utils import save_image
 
-PREVIEW_WINDOW = "BEV preview"
+PREVIEW = "BEV preview"
+# ô đen ở mỗi góc bev nằm bên nào trong ảnh của từng cam
+SQUARE_SIDE = {("front", "FL"): "left", ("front", "FR"): "right", ("back", "BR"): "left", ("back", "BL"): "right",
+               ("left", "BL"): "left", ("left", "FL"): "right", ("right", "FR"): "left", ("right", "BR"): "right"}
 
 
-def paste_on_canvas(canvas, proj_image, camera_name):
-    """Dán ảnh đã chiếu + flip vào đúng vị trí trên khung bev (chỉ pixel khác đen)."""
-    h, w = proj_image.shape[:2]
-    if camera_name == "back":
-        y, x = settings.total_h - h, 0
-    elif camera_name == "right":
-        y, x = 0, settings.total_w - w
-    else:  # front, left
-        y, x = 0, 0
+def paste(canvas, layout, proj, name):
+    """Dán ảnh đã chiếu + flip vào khung bev (chỉ pixel khác đen)."""
+    h, w = proj.shape[:2]
+    y = layout.total_h - h if name == "back" else 0
+    x = layout.total_w - w if name == "right" else 0
     region = canvas[y:y + h, x:x + w]
-    mask = np.any(proj_image > 0, axis=2)
-    region[mask] = proj_image[mask]
+    mask = proj.any(axis=2)
+    region[mask] = proj[mask]
     return canvas
 
 
-def draw_layout(canvas):
-    """Vẽ khung xe và các điểm đích để dễ căn chỉnh."""
+def draw_layout(canvas, layout):
     out = canvas.copy()
-    cv2.rectangle(out, (settings.xl, settings.yt), (settings.xr, settings.yb), (0, 255, 0), 3)
+    cv2.rectangle(out, (layout.xl, layout.yt), (layout.xr, layout.yb), (0, 255, 0), 3)
     return out
 
 
-def initial_points_from_matrix(model):
-    """Nếu yaml đã có project_matrix thì tính ngược lại 4 điểm nguồn để sửa tiếp."""
-    if model.project_matrix is None:
-        return None
-    dst = np.float32(settings.project_keypoints[model.camera_name]).reshape(-1, 1, 2)
-    try:
-        src = cv2.perspectiveTransform(dst, np.linalg.inv(model.project_matrix))
-    except np.linalg.LinAlgError:
-        return None
-    return [tuple(map(int, p)) for p in src.reshape(-1, 2)]
+def initial_points(model, detection, redetect=False):
+    """Ưu tiên điểm đã lưu của lần trước, chưa có thì lấy điểm detect."""
+    if model.src_points is not None and not redetect:
+        old = (model.point_state or "").split(",")
+        states = ["estimated" if s == "estimated" else "saved" for s in old]
+        return [tuple(p) for p in model.src_points], states if len(states) == 4 else ["saved"] * 4
+    return list(detection.points), ["auto"] * 4
 
 
-def get_projection_map(model, und_image, base_canvas, initial_points=None):
-    """Mở GUI chọn điểm. Trả về ảnh đã chiếu+flip nếu xác nhận, None nếu huỷ."""
-    name = model.camera_name
-    dst = np.float32(settings.project_keypoints[name])
+def setup_camera(model, stream, base, chess_grid, redetect=False, live=False, on_detect=None):
+    """GUI của một cam. Trả về (ảnh gốc, detection) sau khi đặt projection vào model, None nếu bỏ qua."""
+    name, layout, size = model.camera_name, model.layout, model.config.resolution
+    valid = model.valid_mask()
+    while True:
+        stream.rewind()
+        frame = stream.wait_ready()
+        und = model.undistort(frame)
+        det = detect_black_squares(und, chess_grid, valid)
+        print(f"[{name}] detect: {det.message}")
+        if on_detect:
+            on_detect(name, det)
 
-    def on_change(points):
-        canvas = base_canvas.copy()
-        if len(points) == 4:
-            M = cv2.getPerspectiveTransform(np.float32(points), dst)
-            proj = flip(project(und_image, M, model.project_shape), name)
-            paste_on_canvas(canvas, proj, name)
-        cv2.imshow(PREVIEW_WINDOW, fit_to_screen(draw_layout(canvas), 720, 900))
+        def on_change(points):
+            canvas = base.copy()
+            M, _ = solve(points, layout, name, size)
+            if M is not None:
+                paste(canvas, layout, flip(project(und, M, model.project_shape), name), name)
+            cv2.imshow(PREVIEW, fit_to_screen(draw_layout(canvas, layout), 720, 900))
 
-    gui = PointSelector(und_image, title=f"{name} - chon 4 diem", on_change=on_change,
-                        initial_points=initial_points or initial_points_from_matrix(model))
-    ok = gui.loop()
-    cv2.destroyWindow(gui.title)
-    if not ok:
-        return None
-
-    model.project_matrix = cv2.getPerspectiveTransform(np.float32(gui.keypoints), dst)
-    print(f"[{name}] src points = {gui.keypoints}")
-    return model.flip(model.project(und_image))
-
-
-def find_image(folder, name, extension):
-    for ext in (extension, "jpg", "png", "jpeg"):
-        p = folder / f"{name}.{ext}"
-        if p.is_file():
-            return p
-    return None
-
-
-def auto_detect(model, und_image, chess_grid, debug, out_folder):
-    """Detect 4 điểm từ 2 ô đen. Trả về list 4 điểm (int) hoặc None."""
-    name = model.camera_name
-    points, debug_img, msg = detect_black_squares(und_image, chess_grid)
-    print(f"[{name}] auto detect: {msg}" + (f" -> {points.round(1).tolist()}" if points is not None else ""))
-    if debug:
-        if out_folder:
-            cv2.imwrite(os.path.join(out_folder, f"{name}_detect.png"), debug_img)
-        display_image(f"{name} - detect (Enter/q)", debug_img)
-        cv2.destroyAllWindows()
-    if points is None:
-        return None
-    return [tuple(int(round(v)) for v in p) for p in points], points
-
-
-def project_with_images(images_folder, yaml_folder, cameras, extension, scale, shift, out_folder,
-                        auto=False, yes=False, chess_grid=None, debug=False):
-    folder = Path(images_folder)
-    if not folder.is_dir():
-        raise FileNotFoundError(f"Không tìm thấy thư mục: {images_folder}")
-
-    # load toàn bộ camera để preview cả các camera đã có ma trận
-    models, images = {}, {}
-    for name in settings.camera_names:
-        yaml_file = os.path.join(yaml_folder, f"{name}.yaml")
-        img_file = find_image(folder, name, extension)
-        if not os.path.isfile(yaml_file) or img_file is None:
-            print(f"Bỏ qua {name}: thiếu {yaml_file if not os.path.isfile(yaml_file) else 'ảnh'}")
+        points, states = initial_points(model, det, redetect)
+        gui = PointSelector(und, f"{name} - 4 diem", POINT_LABELS, points, states, on_change,
+                            lambda pts: solve(pts, layout, name, size)[1], can_recapture=live)
+        result = gui.loop()
+        if result == "recapture":
+            redetect = True     # góc cam vừa đổi, điểm cũ không còn đúng
             continue
-        model = CameraModel(yaml_file, name)
-        if name in cameras and (scale is not None or shift is not None):
-            model.set_scale_and_shift(scale or model.scale_xy, shift or model.shift_xy)
-        models[name] = model
-        images[name] = cv2.imread(str(img_file))
+        if result == "cancel":
+            return None
+        M, _ = solve(gui.points, layout, name, size)
+        model.set_projection(M, gui.points, gui.states)
+        return frame, det
 
-    canvas = np.zeros((settings.total_h, settings.total_w, 3), np.uint8)
-    for name, model in models.items():
-        if name not in cameras and model.project_matrix is not None:
-            paste_on_canvas(canvas, model.process(images[name]), name)
 
-    if out_folder:
-        os.makedirs(out_folder, exist_ok=True)
+def square_center(quad, matrix):
+    """Tâm ô đen trên ảnh chiếu: giao điểm hai đường chéo không đổi qua phép chiếu."""
+    q = cv2.perspectiveTransform(quad.reshape(-1, 1, 2), matrix).reshape(-1, 2)
+    t = np.linalg.solve(np.column_stack([q[2] - q[0], q[1] - q[3]]), q[1] - q[0])[0]
+    return q[0] + t * (q[2] - q[0])
 
-    for name in cameras:
-        if name not in models:
+
+def corner_report(rig, models, frames, detections, out_dir):
+    """Debug: ở mỗi góc, lưu ảnh cam A | cam B | chênh lệch và đo độ lệch tâm ô đen (cm)."""
+    layout = rig.layout
+    ready = {n: m for n, m in models.items() if m.project_matrix is not None and n in frames}
+    proj = {n: m.process(frames[n]) for n, m in ready.items()}
+    cover = {n: m.coverage() for n, m in ready.items()}
+    report = {}
+    for corner, a, b in corners:
+        if a not in ready or b not in ready:
             continue
-        model = models[name]
-        und = model.undistort(images[name])
+        im_a, im_b, ca, cb = (layout.corner_view(d[n], n, corner)
+                              for d, n in ((proj, a), (proj, b), (cover, a), (cover, b)))
+        diff = cv2.absdiff(im_a, im_b)
+        diff[(ca == 0) | (cb == 0)] = 0
+        save_image(os.path.join(out_dir, f"corner_{corner}.png"), np.hstack([im_a, im_b, diff]))
 
-        detected = auto_detect(model, und, chess_grid, debug, out_folder) if auto else None
-        if detected is not None and yes:
-            dst = np.float32(settings.project_keypoints[name])
-            model.project_matrix = cv2.getPerspectiveTransform(detected[1], dst)
-            proj = model.flip(model.project(und))
-        else:
-            if auto and detected is None:
-                if yes:
-                    print(f"[{name}] detect thất bại, bỏ qua (đang chạy --yes)")
-                    continue
-                print(f"[{name}] detect thất bại -> chọn điểm bằng tay")
-            proj = select_points(model, und, canvas, detected[0] if detected else None,
-                                 show_input=not auto)
-            if proj is None:
-                print(f"[{name}] huỷ, không lưu")
+        quads = {n: detections[n].squares[SQUARE_SIDE[n, corner]] for n in (a, b)}
+        if any(q is None for q in quads.values()):
+            print(f"[góc {corner}] không đo được độ lệch (cần cả hai cam thấy trọn ô đen)")
+            continue
+        pa, pb = (layout.to_bev(n, square_center(q, ready[n].project_matrix))[0] for n, q in quads.items())
+        report[corner] = float(np.linalg.norm(pa - pb) / layout.px_per_cm)
+        print(f"[góc {corner}] tâm ô đen giữa cam {a} và {b} lệch {report[corner]:.1f} cm")
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Bước 2: tính project_matrix cho từng cam")
+    parser.add_argument("-y", "--yaml", required=True, help="folder của bộ cam, chứa rig.json")
+    parser.add_argument("-camera", "--camera", nargs="+", choices=camera_names, default=camera_names)
+    add_source_args(parser)
+    parser.add_argument("--redetect", action="store_true", help="bỏ điểm đã lưu, detect lại từ đầu")
+    parser.add_argument("-scale", nargs=2, type=float, help="scale x y của ảnh undistort (nhỏ hơn 1 = nhìn rộng hơn)")
+    parser.add_argument("-shift", nargs=2, type=float, help="shift x y của ảnh undistort (px)")
+    parser.add_argument("-o", "--output", help="folder ảnh debug (mặc định results/<bộ>)")
+    parser.add_argument("--debug", action="store_true", help="lưu ảnh detect, ảnh chiếu và so khớp từng góc")
+    args = parser.parse_args()
+
+    rig = apply_source_args(load_rig(args.yaml), args)
+    out_dir = args.output or rig.output_dir
+    models = {name: CameraModel(rig, name) for name in camera_names}
+
+    redetect = {name: args.redetect for name in args.camera}
+    if args.scale or args.shift:
+        for name in args.camera:
+            if not models[name].config.undistort:
+                print(f"[{name}] undistort đang tắt nên -scale/-shift không có tác dụng")
                 continue
+            models[name].set_scale_and_shift(args.scale, args.shift)
+            redetect[name] = True       # ảnh đã đổi, điểm cũ không còn đúng
 
-        model.save_data()
+    canvas = np.zeros((rig.layout.total_h, rig.layout.total_w, 3), np.uint8)
+    frames, detections, skipped = {}, {}, []
+    for name, model in models.items():      # nền preview: các cam đã xong từ trước
+        path = rig.snapshot_path(name)
+        if name in args.camera or model.layout_hash != rig.layout.hash or not os.path.isfile(path):
+            continue
+        frames[name] = cv2.imread(path)
+        if args.debug:
+            detections[name] = detect_black_squares(model.undistort(frames[name]), rig.chess_grid,
+                                                    model.valid_mask())
+        paste(canvas, rig.layout, model.process(frames[name]), name)
+
+    def save_detect(name, det):
+        if args.debug:
+            save_image(os.path.join(out_dir, f"{name}_detect.png"), det.debug)
+
+    for name in args.camera:
+        model = models[name]
+        stream = open_stream(rig, name)
+        try:
+            result = setup_camera(model, stream, canvas, rig.chess_grid, redetect[name],
+                                  rig.source["type"] == "live", save_detect)
+        finally:
+            stream.close()
+        if result is None:
+            print(f"[{name}] bỏ qua, không lưu")
+            skipped.append(name)
+            continue
+        frames[name], detections[name] = result
+        # ảnh này được dùng lại ở bước 3 để mọi bước cùng một góc nhìn
+        save_image(rig.snapshot_path(name), frames[name])
+        model.save()
         print(f"[{name}] đã lưu project_matrix vào {model.camera_file}")
-        paste_on_canvas(canvas, proj, name)
-        if out_folder:
-            cv2.imwrite(os.path.join(out_folder, f"{name}_proj.png"), proj)
+        if "estimated" in model.point_state:
+            print(f"[{name}] CẢNH BÁO: có điểm đặt ngoài khung hình (ước lượng), ảnh bev của cam này có thể lệch")
+        proj = model.process(frames[name])
+        paste(canvas, rig.layout, proj, name)
+        if args.debug:
+            save_image(os.path.join(out_dir, f"{name}_proj.png"), proj)
 
     cv2.destroyAllWindows()
-    if out_folder:
-        cv2.imwrite(os.path.join(out_folder, "bev_preview.png"), draw_layout(canvas))
-    if not yes:
-        display_image("BEV (chua tron) - Enter/q de dong", draw_layout(canvas), max_w=720, max_h=900)
-        cv2.destroyAllWindows()
-
-
-def select_points(model, und, canvas, initial_points, show_input=True):
-    """Hiện ảnh đầu vào (tuỳ chọn) rồi mở GUI chọn điểm."""
-    name = model.camera_name
-    if show_input:
-        if not display_image(f"{name} - {'undistorted' if model.fisheye else 'anh goc'} (Enter: tiep, q: bo qua)", und):
-            cv2.destroyAllWindows()
-            print(f"[{name}] bỏ qua. Có thể chỉnh -scale/-shift rồi chạy lại.")
-            return None
-        cv2.destroyAllWindows()
-    return get_projection_map(model, und, canvas, initial_points)
-
-
-def parse_args():
-    parser = argparse.ArgumentParser(description="Tính project_matrix cho từng camera")
-    parser.add_argument("-i", "--images", required=True, help="folder chứa ảnh front/back/left/right")
-    parser.add_argument("-y", "--yaml", required=True, help="folder chứa các file yaml đã calibrate")
-    parser.add_argument("-camera", "--camera", nargs="+", choices=settings.camera_names,
-                        default=settings.camera_names, help="camera cần chọn điểm (mặc định: cả 4)")
-    parser.add_argument("-ext", "--extension", default="jpg", help="đuôi file ảnh")
-    parser.add_argument("-scale", nargs=2, type=float, default=None, help="scale x y của ảnh undistort")
-    parser.add_argument("-shift", nargs=2, type=float, default=None, help="shift x y của ảnh undistort")
-    parser.add_argument("-o", "--output", default=None, help="folder lưu ảnh đã chiếu / debug (tuỳ chọn)")
-    parser.add_argument("--auto", action="store_true", help="tự detect 2 ô đen hai bên bàn cờ")
-    parser.add_argument("--yes", action="store_true", help="với --auto: lưu luôn, không mở GUI")
-    parser.add_argument("-grid", "--grid", default=None,
-                        help="số góc trong bàn cờ (vd 8x5), giúp loại bàn cờ khi detect ô đen")
-    parser.add_argument("--debug", action="store_true", help="hiện/lưu ảnh debug của bước detect")
-    return parser.parse_args()
+    if args.debug:
+        corner_report(rig, {n: m for n, m in models.items() if n not in skipped}, frames, detections, out_dir)
+        save_image(os.path.join(out_dir, "bev_preview.png"), draw_layout(canvas, rig.layout))
+        print(f"Ảnh debug: {out_dir}")
+    if skipped:
+        raise SystemExit(f"Chưa xong: {', '.join(skipped)}. Chạy lại với -camera {' '.join(skipped)}")
+    display_image("BEV (chua tron) - Enter/q de dong", draw_layout(canvas, rig.layout), max_w=720, max_h=900)
+    cv2.destroyAllWindows()
+    print(f"Xong. Bước tiếp: python src/demo_sks_bev/get_weight_mask.py -y {args.yaml}")
 
 
 if __name__ == "__main__":
-    args = parse_args()
-    print(args)
-    chess_grid = tuple(int(x) for x in args.grid.split("x")) if args.grid else None
-    project_with_images(args.images, args.yaml, args.camera, args.extension,
-                        args.scale, args.shift, args.output,
-                        auto=args.auto, yes=args.yes, chess_grid=chess_grid, debug=args.debug)
+    try:
+        main()
+    except RigError as e:
+        raise SystemExit(f"Lỗi: {e}")

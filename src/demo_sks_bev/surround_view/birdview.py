@@ -1,10 +1,8 @@
-import numpy as np
 import cv2
+import numpy as np
 
-from . import param_settings as settings
 from . import utils
-from .param_settings import xl, xr, yt, yb
-from .utils import FI, FII, FM, BIII, BIV, BM, LI, LIII, LM, RII, RIV, RM
+from .param_settings import CAR_IMAGE_PATH, camera_names, corners
 
 
 class BirdView(object):
@@ -14,162 +12,102 @@ class BirdView(object):
         FL | F | FR
         L  | C | R
         BL | B | BR
-    Bốn góc là vùng chồng lấn, được trộn bằng ma trận trọng số (weights).
+    Bốn góc là vùng chồng lấn, trộn bằng ma trận trọng số (weights).
+    Cam mất tín hiệu truyền None: vùng của nó để đen, góc liên quan dùng 100% cam còn lại.
     """
 
-    def __init__(self):
-        self.image = np.zeros((settings.total_h, settings.total_w, 3), np.uint8)
-        self.frames = None
-        self.car_image = settings.car_image
-        self.weights = None
-        self.masks = None
+    def __init__(self, layout, weights, masks):
+        """weights / masks: dict {góc: ma trận}. G là trọng số của cam trước/sau."""
+        self.layout = layout
+        self.weights = {k: np.repeat(np.float32(G)[:, :, None], 3, axis=2) for k, G in weights.items()}
+        self.masks = masks
+        self.image = np.zeros((layout.total_h, layout.total_w, 3), np.uint8)
+        car = cv2.imread(CAR_IMAGE_PATH)
+        if car is None:
+            raise FileNotFoundError(f"Không tìm thấy ảnh xe: {CAR_IMAGE_PATH}")
+        self.car_image = cv2.resize(car, (layout.xr - layout.xl, layout.yb - layout.yt))
 
-    # ---------------- dữ liệu vào ----------------
-    def update_frames(self, images):
-        """`images`: dict {name: ảnh} hoặc list theo thứ tự front, back, left, right."""
-        if isinstance(images, dict):
-            self.frames = {name: images[name] for name in ("front", "back", "left", "right")}
-        else:
-            front, back, left, right = images
-            self.frames = {"front": front, "back": back, "left": left, "right": right}
-        return self
+    def balance_luminance(self, frames):
+        """Kéo màu 4 cam lại gần nhau dựa trên các góc chồng lấn của những cam còn tín hiệu."""
+        ratio = {name: [] for name in camera_names}   # hệ số cần nhân để giống cam bên cạnh
+        around = {}
+        for corner, a, b in corners:
+            if frames[a] is None or frames[b] is None:
+                continue
+            mask = self.masks[corner]
+            mean_a = utils.channel_means(self.layout.corner_view(frames[a], a, corner), mask)
+            mean_b = utils.channel_means(self.layout.corner_view(frames[b], b, corner), mask)
+            r = mean_b / mean_a if (mean_a > 0).all() and (mean_b > 0).all() else np.ones(3)
+            ratio[a].append(r)
+            ratio[b].append(1 / r)
+            around[corner] = r
+        # đi hết một vòng 4 góc thì tích phải bằng 1, phần dư chia đều cho 4 cam
+        loop = np.ones(3)
+        if len(around) == 4:
+            loop = (around["FR"] / around["FL"] * around["BL"] / around["BR"]) ** 0.25
+        out = {}
+        for name, frame in frames.items():
+            if frame is None or not ratio[name]:
+                out[name] = frame
+                continue
+            gains = loop * np.prod(ratio[name], axis=0) ** 0.5
+            out[name] = cv2.merge([utils.adjust_luminance(ch, utils.soft_gain(g))
+                                   for ch, g in zip(cv2.split(frame), gains)])
+        return out
 
-    def load_weights_and_masks(self, weights_image, masks_image):
-        """Đọc weights.png / masks.png (RGBA, mỗi kênh là một góc)."""
-        GMat = cv2.imread(weights_image, cv2.IMREAD_UNCHANGED)
-        MMat = cv2.imread(masks_image, cv2.IMREAD_UNCHANGED)
-        if GMat is None or MMat is None:
-            raise FileNotFoundError(f"Không đọc được {weights_image} hoặc {masks_image}")
-        # cv2 đọc theo thứ tự BGRA -> đổi về RGBA cho đúng kênh 0..3 lúc lưu
-        GMat = cv2.cvtColor(GMat, cv2.COLOR_BGRA2RGBA).astype(np.float32) / 255.0
-        MMat = cv2.cvtColor(MMat, cv2.COLOR_BGRA2RGBA)
-        self.weights = [np.stack((GMat[:, :, k],) * 3, axis=2) for k in range(4)]
-        self.masks = [utils.convert_binary_to_bool(MMat[:, :, k]) for k in range(4)]
-        return self
-
-    def get_weights_and_masks(self, images):
-        """Tính weights/masks từ 4 ảnh đã chiếu. Trả về (G, M) dạng HxWx4 để lưu."""
-        self.update_frames(images)
-        front, back = self.frames["front"], self.frames["back"]
-        left, right = self.frames["left"], self.frames["right"]
-        G0, M0 = utils.get_weight_mask_matrix(FI(front), LI(left))
-        G1, M1 = utils.get_weight_mask_matrix(FII(front), RII(right))
-        G2, M2 = utils.get_weight_mask_matrix(BIII(back), LIII(left))
-        G3, M3 = utils.get_weight_mask_matrix(BIV(back), RIV(right))
-        self.weights = [np.stack((G, G, G), axis=2) for G in (G0, G1, G2, G3)]
-        self.masks = [(M / 255.0).astype(int) for M in (M0, M1, M2, M3)]
-        return np.stack((G0, G1, G2, G3), axis=2), np.stack((M0, M1, M2, M3), axis=2)
-
-    def merge(self, imA, imB, k):
-        G = self.weights[k]
-        return (imA * G + imB * (1 - G)).astype(np.uint8)
-
-    # ---------------- các vùng của ảnh bev ----------------
-    @property
-    def FL(self):
-        return self.image[:yt, :xl]
-
-    @property
-    def F(self):
-        return self.image[:yt, xl:xr]
-
-    @property
-    def FR(self):
-        return self.image[:yt, xr:]
-
-    @property
-    def BL(self):
-        return self.image[yb:, :xl]
-
-    @property
-    def B(self):
-        return self.image[yb:, xl:xr]
-
-    @property
-    def BR(self):
-        return self.image[yb:, xr:]
-
-    @property
-    def L(self):
-        return self.image[yt:yb, :xl]
-
-    @property
-    def R(self):
-        return self.image[yt:yb, xr:]
-
-    @property
-    def C(self):
-        return self.image[yt:yb, xl:xr]
-
-    # ---------------- xử lý ----------------
-    def stitch_all_parts(self):
-        front, back = self.frames["front"], self.frames["back"]
-        left, right = self.frames["left"], self.frames["right"]
-        np.copyto(self.F, FM(front))
-        np.copyto(self.B, BM(back))
-        np.copyto(self.L, LM(left))
-        np.copyto(self.R, RM(right))
-        np.copyto(self.FL, self.merge(FI(front), LI(left), 0))
-        np.copyto(self.FR, self.merge(FII(front), RII(right), 1))
-        np.copyto(self.BL, self.merge(BIII(back), LIII(left), 2))
-        np.copyto(self.BR, self.merge(BIV(back), RIV(right), 3))
-        return self
-
-    def copy_car_image(self):
-        np.copyto(self.C, self.car_image)
-        return self
-
-    def make_luminance_balance(self):
-        """Cân bằng độ sáng 4 camera dựa trên 4 vùng chồng lấn."""
-
-        def tune(x):
-            if x >= 1:
-                return x * np.exp((1 - x) * 0.5)
-            return x * np.exp((1 - x) * 0.8)
-
-        m1, m2, m3, m4 = self.masks
-        Fb, Fg, Fr = cv2.split(self.frames["front"])
-        Bb, Bg, Br = cv2.split(self.frames["back"])
-        Lb, Lg, Lr = cv2.split(self.frames["left"])
-        Rb, Rg, Rr = cv2.split(self.frames["right"])
-
-        ratio = utils.mean_luminance_ratio
-        a = [ratio(RII(r), FII(f), m2) for r, f in ((Rb, Fb), (Rg, Fg), (Rr, Fr))]
-        b = [ratio(BIV(bb), RIV(r), m4) for bb, r in ((Bb, Rb), (Bg, Rg), (Br, Rr))]
-        c = [ratio(LIII(l), BIII(bb), m3) for l, bb in ((Lb, Bb), (Lg, Bg), (Lr, Br))]
-        d = [ratio(FI(f), LI(l), m1) for f, l in ((Fb, Lb), (Fg, Lg), (Fr, Lr))]
-
-        front_ch, back_ch, left_ch, right_ch = [], [], [], []
-        for i, (Fc, Bc, Lc, Rc) in enumerate(((Fb, Bb, Lb, Rb), (Fg, Bg, Lg, Rg), (Fr, Br, Lr, Rr))):
-            t = (a[i] * b[i] * c[i] * d[i]) ** 0.25
-            x = tune(t / (d[i] / a[i]) ** 0.5)
-            y = tune(t / (b[i] / c[i]) ** 0.5)
-            z = tune(t / (c[i] / d[i]) ** 0.5)
-            w = tune(t / (a[i] / b[i]) ** 0.5)
-            front_ch.append(utils.adjust_luminance(Fc, x))
-            back_ch.append(utils.adjust_luminance(Bc, y))
-            left_ch.append(utils.adjust_luminance(Lc, z))
-            right_ch.append(utils.adjust_luminance(Rc, w))
-
-        self.frames = {
-            "front": cv2.merge(front_ch),
-            "back": cv2.merge(back_ch),
-            "left": cv2.merge(left_ch),
-            "right": cv2.merge(right_ch),
-        }
-        return self
-
-    def make_white_balance(self):
-        self.image = utils.make_white_balance(self.image)
-        return self
-
-    def process(self, images, luminance=True, white_balance=True):
-        """Chạy toàn bộ: cân bằng sáng -> ghép -> cân bằng trắng -> chèn xe."""
-        self.update_frames(images)
-        if luminance:
-            self.make_luminance_balance()
-        self.stitch_all_parts()
-        if white_balance:
-            self.make_white_balance()
-        self.copy_car_image()
+    def stitch(self, frames):
+        self.image[:] = 0
+        for side, name in zip("FBLR", ("front", "back", "left", "right")):
+            if frames[name] is not None:
+                self.layout.region(self.image, side)[:] = self.layout.middle_view(frames[name], name)
+        for corner, a, b in corners:
+            im_a, im_b = (None if frames[n] is None else self.layout.corner_view(frames[n], n, corner)
+                          for n in (a, b))
+            if im_a is None and im_b is None:
+                continue
+            if im_a is None or im_b is None:
+                merged = im_b if im_a is None else im_a
+            else:
+                G = self.weights[corner]
+                merged = (im_a * G + im_b * (1 - G)).astype(np.uint8)
+            self.layout.region(self.image, corner)[:] = merged
         return self.image
+
+    def draw_lost(self, frames):
+        for side, name in zip("FBLR", ("front", "back", "left", "right")):
+            if frames[name] is not None:
+                continue
+            region = self.layout.region(self.image, side)
+            h, w = region.shape[:2]
+            text = f"MAT TIN HIEU: {name.upper()}"
+            size = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 1.0, 1)[0][0]
+            scale = 0.85 * w / size
+            cv2.rectangle(region, (4, 4), (w - 5, h - 5), (0, 0, 255), 6)
+            cv2.putText(region, text, (int(0.075 * w), h // 2), cv2.FONT_HERSHEY_SIMPLEX,
+                        scale, (0, 0, 255), max(1, int(2.5 * scale)))
+
+    def process(self, frames, luminance=True, white_balance=True):
+        """frames: dict {cam: ảnh đã chiếu+flip hoặc None}. Trả về ảnh bev mới."""
+        if luminance:
+            frames = self.balance_luminance(frames)
+        self.stitch(frames)                 # vùng xe để đen nên không lọt vào cân bằng trắng
+        if white_balance:
+            self.image = utils.make_white_balance(self.image)
+        self.layout.region(self.image, "C")[:] = self.car_image
+        self.draw_lost(frames)
+        return self.image.copy()
+
+
+def compute_weights(layout, coverages):
+    """
+    coverages: dict {cam: vùng phủ sau flip}.
+    Trả về dict {góc: dict(G, overlap, poly_a, poly_b, cover_a, cover_b)}.
+    """
+    out = {}
+    for corner, a, b in corners:
+        cover_a = np.ascontiguousarray(layout.corner_view(coverages[a], a, corner))
+        cover_b = np.ascontiguousarray(layout.corner_view(coverages[b], b, corner))
+        G, overlap, poly_a, poly_b = utils.get_weight_mask_matrix(cover_a, cover_b)
+        out[corner] = dict(G=G, overlap=overlap, poly_a=poly_a, poly_b=poly_b,
+                           cover_a=cover_a, cover_b=cover_b)
+    return out

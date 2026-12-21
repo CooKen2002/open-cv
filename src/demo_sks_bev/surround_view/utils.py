@@ -1,183 +1,73 @@
+import os
+
 import cv2
 import numpy as np
-from . import param_settings as settings
-from .param_settings import xl, xr, yb, yt
 
-def FI(front_image):
-    return front_image[:, :xl]
+GAIN_MIN, GAIN_MAX = 0.5, 2.0
 
 
-def FII(front_image):
-    return front_image[:, xr:]
-
-
-def FM(front_image):
-    return front_image[:, xl:xr]
-
-
-def BIII(back_image):
-    return back_image[:, :xl]
-
-
-def BIV(back_image):
-    return back_image[:, xr:]
-
-
-def BM(back_image):
-    return back_image[:, xl:xr]
-
-
-def LI(left_image):
-    return left_image[:yt, :]
-
-
-def LIII(left_image):
-    return left_image[yb:, :]
-
-
-def LM(left_image):
-    return left_image[yt:yb, :]
-
-
-def RII(right_image):
-    return right_image[:yt, :]
-
-
-def RIV(right_image):
-    return right_image[yb:, :]
-
-
-def RM(right_image):
-    return right_image[yt:yb, :]
-
-def convert_binary_to_bool(mask):
-    """
-    Convert a binary image (only one channel and pixels are 0 or 255) to
-    a bool one (all pixels are 0 or 1).
-    """
-    return (mask.astype(np.float64) / 255.0).astype(int)
+def save_image(path, image):
+    """cv2.imwrite chỉ trả False khi lỗi, ở đây báo lỗi hẳn."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    if not cv2.imwrite(path, image):
+        raise OSError(f"Không ghi được ảnh {path}")
 
 
 def adjust_luminance(gray, factor):
-    """
-    Adjust the luminance of a grayscale image by a factor.
-    """
-    return np.minimum((gray * factor), 255).astype(np.uint8)
+    return np.minimum(gray * np.float32(factor), 255).astype(np.uint8)
 
 
-def get_mean_statistics(gray, mask):
-    """
-    Get the total values of a gray image in a region defined by a mask matrix.
-    The mask matrix must have values either 0 or 1.
-    """
-    return np.sum(gray * mask)
+def soft_gain(x):
+    """Giảm nhẹ hệ số sáng nhưng luôn tăng theo x, chặn trong [GAIN_MIN, GAIN_MAX]."""
+    return float(np.clip(np.sqrt(x), GAIN_MIN, GAIN_MAX))
 
 
-def mean_luminance_ratio(grayA, grayB, mask):
-    if grayA.shape != grayB.shape or grayA.shape != mask.shape:
-        raise ValueError(
-            "Luminance inputs and mask must have the same shape: "
-            "{} vs {} vs {}".format(grayA.shape, grayB.shape, mask.shape)
-        )
-    value_a = float(get_mean_statistics(grayA, mask))
-    value_b = float(get_mean_statistics(grayB, mask))
-    if value_a <= 0 or value_b <= 0 or not np.isfinite(value_a / value_b):
-        return 1.0
-    return value_a / value_b
+def channel_means(image, mask):
+    """Trung bình từng kênh trong vùng mask (uint8, 0/255)."""
+    return np.array(cv2.mean(image, mask=mask)[:3])
 
 
-def get_mask(img):
-    """
-    Convert an image to a mask array.
-    """
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    ret, mask = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY)
-    return mask
+# ---------------- weights ----------------
+def _grow(mask):
+    return cv2.dilate(mask, np.ones((2, 2), np.uint8), iterations=2)
 
 
-def get_overlap_region_mask(imA, imB):
-    """
-    Given two images of the save size, get their overlapping region and
-    convert this region to a mask array.
-    """
-    overlap = cv2.bitwise_and(imA, imB)
-    mask = get_mask(overlap)
-    mask = cv2.dilate(mask, np.ones((2, 2), np.uint8), iterations=2)
-    return mask
-
-
-def get_outmost_polygon_boundary(img):
-    """
-    Given a mask image with the mask describes the overlapping region of
-    two images, get the outmost contour of this region.
-    """
-    mask = get_mask(img)
-    mask = cv2.dilate(mask, np.ones((2, 2), np.uint8), iterations=2)
-    cnts, hierarchy = cv2.findContours(
-        mask,
-        cv2.RETR_EXTERNAL,
-        cv2.CHAIN_APPROX_SIMPLE)[-2:]
-
-    if len(cnts) == 0:
+def outmost_polygon(mask):
+    """Đa giác bao ngoài của vùng lớn nhất trong mask, None nếu mask rỗng."""
+    contours = cv2.findContours(_grow(mask), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[-2]
+    if not contours:
         return None
-
-    # get the contour with largest aera
-    C = sorted(cnts, key=lambda x: cv2.contourArea(x), reverse=True)[0]
-
-    # polygon approximation
-    polygon = cv2.approxPolyDP(C, 0.009 * cv2.arcLength(C, True), True)
-
-    return polygon
+    c = max(contours, key=cv2.contourArea)
+    return cv2.approxPolyDP(c, 0.009 * cv2.arcLength(c, True), True)
 
 
-def get_weight_mask_matrix(imA, imB, dist_threshold=5):
+def get_weight_mask_matrix(cover_a, cover_b, dist_threshold=5):
     """
-    Get the weight matrix G that combines two images imA, imB smoothly.
+    Trọng số G của ảnh A (ảnh B là 1 - G) từ vùng phủ (0/255) của hai cam trong một góc.
+    Trả về (G, vùng chồng lấn, đa giác chỉ A thấy, đa giác chỉ B thấy).
     """
-    overlapMask = get_overlap_region_mask(imA, imB)
-    overlapMaskInv = cv2.bitwise_not(overlapMask)
-    indices = np.where(overlapMask == 255)
+    overlap = _grow(cv2.bitwise_and(cover_a, cover_b))
+    outside = cv2.bitwise_not(overlap)
+    poly_a = outmost_polygon(cv2.bitwise_and(cover_a, outside))
+    poly_b = outmost_polygon(cv2.bitwise_and(cover_b, outside))
 
-    imA_diff = cv2.bitwise_and(imA, imA, mask=overlapMaskInv)
-    imB_diff = cv2.bitwise_and(imB, imB, mask=overlapMaskInv)
+    G = (cover_a > 0).astype(np.float32)
+    if poly_a is None or poly_b is None:
+        # một cam phủ kín phần của cam kia -> không có vùng chuyển tiếp, ưu tiên ảnh A
+        return G, overlap, poly_a, poly_b
 
-    G = get_mask(imA).astype(np.float32) / 255.0
-
-    polyA = get_outmost_polygon_boundary(imA_diff)
-    polyB = get_outmost_polygon_boundary(imB_diff)
-    if polyA is None or polyB is None:
-        # một ảnh phủ kín ảnh kia (hoặc không có ảnh) -> không trộn, ưu tiên ảnh A
-        print("Cảnh báo: không có vùng chuyển tiếp giữa 2 ảnh ở một góc, dùng ảnh A")
-        return G, overlapMask
-
-    for y, x in zip(*indices):
-        # opencv requires a tuple of ints
-        xy_tuple = tuple([int(x), int(y)])
-        distToB = cv2.pointPolygonTest(polyB, xy_tuple, True)
-
-        if distToB < dist_threshold:
-            distToA = cv2.pointPolygonTest(polyA, xy_tuple, True)
-            distToB *= distToB
-            distToA *= distToA
-            G[y, x] = distToB / (distToA + distToB)
-
-    return G, overlapMask
+    for y, x in zip(*np.where(overlap == 255)):
+        pt = (int(x), int(y))
+        dist_b = cv2.pointPolygonTest(poly_b, pt, True)
+        if dist_b < dist_threshold:
+            dist_a = cv2.pointPolygonTest(poly_a, pt, True)
+            total = dist_a ** 2 + dist_b ** 2
+            G[y, x] = dist_b ** 2 / total if total > 0 else 0.5
+    return G, overlap, poly_a, poly_b
 
 
 def make_white_balance(image):
-    """
-    Adjust white balance of an image base on the means of its channels.
-    """
-    B, G, R = cv2.split(image)
-    m1 = np.mean(B)
-    m2 = np.mean(G)
-    m3 = np.mean(R)
-    K = (m1 + m2 + m3) / 3
-    eps = 1e-6
-    c1 = K / max(m1, eps)
-    c2 = K / max(m2, eps)
-    c3 = K / max(m3, eps)
-    B = adjust_luminance(B, c1)
-    G = adjust_luminance(G, c2)
-    R = adjust_luminance(R, c3)
-    return cv2.merge((B, G, R))
+    """Cân bằng trắng theo trung bình từng kênh (pixel đen không ảnh hưởng tỉ lệ)."""
+    means = np.array(cv2.mean(image)[:3])
+    gains = means.mean() / np.maximum(means, 1e-6)
+    return cv2.merge([adjust_luminance(ch, g) for ch, g in zip(cv2.split(image), gains)])
