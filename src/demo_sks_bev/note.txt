@@ -37,6 +37,8 @@ SETUP MỘT BỘ CAM MỚI (chạy mọi lệnh từ thư mục gốc repo, <b�
    python src\demo_sks_bev\get_projection_maps.py -y yaml\<bộ> --debug
      0 = góc trên-phải ô trái     1 = góc trên-trái ô phải       (trên = xa xe)
      2 = góc dưới-phải ô trái     3 = góc dưới-trái ô phải
+     Hai cửa sổ: ảnh cam để đặt điểm, và "BEV preview" vẽ sẵn điểm 0-3 + viền ô đen để đối chiếu
+     (xanh = đã đặt, đỏ = thiếu, vàng = điểm sẽ đặt ở lần click kế tiếp).
      Tool tự detect. Kéo để chỉnh, click để thêm điểm còn thiếu, 0-3 chọn điểm, d xoá, r xoá hết.
      Góc nằm ngoài khung hình: chỉnh lại cam rồi nhấn c để chụp lại (live),
      hoặc đặt điểm ước lượng lên viền xám quanh ảnh.

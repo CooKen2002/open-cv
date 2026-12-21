@@ -168,7 +168,7 @@ class PointSelector(object):
             return "recapture"
         if ord("0") <= key < ord("0") + len(self.points):
             self.selected = key - ord("0")
-            self.draw_image()
+            self.changed()
         elif key == ord("d"):
             i = self.selected
             if i is None or self.points[i] is None:

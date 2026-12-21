@@ -325,3 +325,19 @@ def test_corner_report_measures_mismatch():
         models["front"].project_matrix = shift @ models["front"].project_matrix
         bad = step2.corner_report(rig, models, frames, dets, folder)
         assert abs(bad["FL"] - 5) < 1 and abs(bad["FR"] - 5) < 1 and bad["BL"] < 1, bad
+
+
+def test_bev_preview_shows_targets():
+    """4 điểm đích vẽ đúng góc car area cho cả 4 cam, đổi màu theo trạng thái."""
+    for square in (None, 60):
+        with tempfile.TemporaryDirectory() as folder:
+            make_rig(folder, square=square)
+            lay = load_rig(folder).layout
+        blank = np.zeros((lay.total_h, lay.total_w, 3), np.uint8)
+        for n in camera_names:
+            out = step2.draw_targets(blank, lay, n, [(1, 1), (1, 1), None, None], active=2)
+            scale = (out.shape[1] - 90) / lay.total_w
+            for i, (x, y) in enumerate(lay.to_bev(n, lay.project_keypoints[n]) * scale + 45):
+                around = out[int(y) - 9:int(y) + 10, int(x) - 9:int(x) + 10].reshape(-1, 3)
+                color = {0: (0, 220, 0), 1: (0, 220, 0), 2: (0, 255, 255), 3: (0, 0, 255)}[i]
+                assert (around == color).all(axis=1).sum() > 40, (n, i)

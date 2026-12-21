@@ -47,6 +47,40 @@ def draw_layout(canvas, layout):
     return out
 
 
+def draw_targets(canvas, layout, name, points, active=None, margin=45):
+    """
+    Màn bev để đối chiếu khi chọn điểm: vị trí đích 0..3 của cam đang làm và viền hai ô đen.
+    Xanh = đã đặt điểm, đỏ = còn thiếu, vàng = điểm sẽ đặt ở lần click kế tiếp.
+    """
+    small = fit_to_screen(draw_layout(canvas, layout), 720 - 2 * margin, 900 - 2 * margin)
+    scale = small.shape[1] / layout.total_w
+    out = cv2.copyMakeBorder(small, margin, margin, margin, margin, cv2.BORDER_CONSTANT, value=(70, 70, 70))
+
+    def to_screen(pts):
+        return np.int32(np.round(layout.to_bev(name, pts) * scale)) + margin
+
+    target = layout.project_keypoints[name]
+    (x0, far), (x1, _), (_, near), _ = target
+    width = layout.project_shapes[name][0]
+    left, right = (layout.square or x0), (layout.square or width - x1)
+    for a, b in ((x0 - left, x0), (x1, x1 + right)):
+        cv2.polylines(out, [to_screen([(a, far), (b, far), (b, near), (a, near)])], True, (255, 255, 0), 1)
+
+    screen = to_screen(target)
+    center = screen.mean(axis=0)
+    for i, p in enumerate(screen):
+        color = (0, 255, 255) if i == active else (0, 0, 255) if points[i] is None else (0, 220, 0)
+        cv2.circle(out, tuple(int(v) for v in p), 8, color, -1 if points[i] is not None else 2)
+        # số nằm phía trong vùng 4 điểm để không đè lên ô đen
+        d = center - p
+        x, y = p + 24 * d / max(np.linalg.norm(d), 1e-6) + (-7, 8)
+        for c, t in (((0, 0, 0), 5), (color, 2)):
+            cv2.putText(out, str(i), (int(x), int(y)), cv2.FONT_HERSHEY_SIMPLEX, 0.8, c, t)
+    cv2.putText(out, f"{name}: xanh = da dat, do = thieu, vang = dang chon", (10, 28),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+    return out
+
+
 def initial_points(model, detection, redetect=False):
     """Ưu tiên điểm đã lưu của lần trước, chưa có thì lấy điểm detect."""
     if model.src_points is not None and not redetect:
@@ -74,7 +108,7 @@ def setup_camera(model, stream, base, chess_grid, redetect=False, live=False, on
             M, _ = solve(points, layout, name, size)
             if M is not None:
                 paste(canvas, layout, flip(project(und, M, model.project_shape), name), name)
-            cv2.imshow(PREVIEW, fit_to_screen(draw_layout(canvas, layout), 720, 900))
+            cv2.imshow(PREVIEW, draw_targets(canvas, layout, name, points, gui.next_slot()))
 
         points, states = initial_points(model, det, redetect)
         gui = PointSelector(und, f"{name} - 4 diem", POINT_LABELS, points, states, on_change,
