@@ -1,3 +1,10 @@
 *.mp4
 __pycache__/
-yaml/
+# dữ liệu setup không commit, trừ config của từng bộ cam
+yaml/**
+!yaml/*/
+!yaml/*/rig.json
+results/
+!yaml/demo/
+!yaml/demo/*/
+!yaml/demo/*/rig.json
