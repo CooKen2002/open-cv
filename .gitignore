@@ -5,3 +5,6 @@ yaml/**
 !yaml/*/
 !yaml/*/rig.json
 results/
+!yaml/demo/
+!yaml/demo/*/
+!yaml/demo/*/rig.json

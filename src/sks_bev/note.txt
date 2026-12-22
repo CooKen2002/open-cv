@@ -64,3 +64,17 @@ SỬA GÌ THÌ LÀM LẠI TỪ BƯỚC NÀO (chương trình tự chặn nếu q
 KHÁC
    Test:                python src\sks_bev\tests\run_tests.py
    Chuyển yaml v0.1:    python src\sks_bev\migrate_rig.py -y yaml\demo1 -i assets\images\demo1
+
+
+CHẠY BỘ DEMO CHUẨN HOÁ (run_demo.py)
+   Ba bộ: standard (chuẩn), no_overlap (chồng lấn ít), overlap (chồng lấn trọn góc).
+   Đầu vào  assets/demo/<bộ>/  front back left right .png  (ảnh tĩnh cho bước projection)
+                               front back left right .mp4  (video cho bước chạy bev, cùng resolution với ảnh)
+   Config   yaml/demo/<bộ>/rig.json   lần đầu tự tạo theo setup chuẩn (car 100x100, ô đen 40, shift 50),
+                                      đo thật khác thì sửa rồi chạy lại từ bước projection
+   Đầu ra   results/demo/<bộ>/        ảnh detect/proj/góc/weights + <bộ>_bev[_<tag>].mp4
+
+     python src/sks_bev/run_demo.py standard
+     python src/sks_bev/run_demo.py overlap --tag seam_lech          -> overlap_bev_seam_lech.mp4
+     python src/sks_bev/run_demo.py all --steps weights run          chỉ chạy lại vài bước, cho cả 3 bộ
+   Bước projection vẫn mở GUI để duyệt/chỉnh 4 điểm từng cam.
