@@ -84,7 +84,12 @@ def ensure_rig(case, src, cfg, resolution):
     if os.path.isfile(path):
         with open(path, encoding="utf-8-sig") as f:
             data = json.load(f)
-        if list(data["camera"].get("resolution", [])) != resolution:
+        if not data["camera"].get("resolution"):        # file tạo sẵn: lấy resolution từ ảnh
+            data["camera"]["resolution"] = resolution
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, ensure_ascii=False)
+            print(f"[{case}] ghi resolution {resolution} vào {path}")
+        elif list(data["camera"]["resolution"]) != resolution:
             print(f"[{case}] CẢNH BÁO: rig.json ghi resolution {data['camera'].get('resolution')}, "
                   f"đầu vào là {resolution}. Nếu đã quay lại thì xoá yaml/demo/{case} và chạy lại.")
         return
