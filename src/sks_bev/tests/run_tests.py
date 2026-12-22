@@ -1,7 +1,7 @@
 """
 Chạy toàn bộ test, không cần cửa sổ hay camera:
-    python src/demo_sks_bev/tests/run_tests.py            # tất cả
-    python src/demo_sks_bev/tests/run_tests.py detect     # chỉ test có chữ "detect" trong tên
+    python src/sks_bev/tests/run_tests.py            # tất cả
+    python src/sks_bev/tests/run_tests.py detect     # chỉ test có chữ "detect" trong tên
 """
 import contextlib
 import importlib

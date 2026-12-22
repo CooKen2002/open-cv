@@ -1,364 +1,113 @@
-import os
-import numpy as np
 import cv2
-from PIL import Image
-from PyQt5.QtCore import QMutex, QWaitCondition, QMutexLocker
-from .base_thread import BaseThread
-from .imagebuffer import Buffer
-from .sks_param_settings import xl, xr, yt, yb
-from . import sks_param_settings as settings
+import numpy as np
+
 from . import utils
+from .param_settings import CAR_IMAGE_PATH, camera_names, corners
 
-class ProjectedImageBuffer(object):
 
+class BirdView(object):
     """
-    Class for synchronizing processing threads from different cameras.
+    Ghép 4 ảnh đã chiếu (front, back, left, right) thành ảnh bev.
+    Bố cục:
+        FL | F | FR
+        L  | C | R
+        BL | B | BR
+    Bốn góc là vùng chồng lấn, trộn bằng ma trận trọng số (weights).
+    Cam mất tín hiệu truyền None: vùng của nó để đen, góc liên quan dùng 100% cam còn lại.
     """
 
-    def __init__(self, drop_if_full=True, buffer_size=8):
-        self.drop_if_full = drop_if_full
-        self.buffer = Buffer(buffer_size)
-        self.sync_devices = set()
-        self.device_to_name = dict()
-        self.wc = QWaitCondition()
-        self.mutex = QMutex()
-        self.arrived = 0
-        self.current_frames = {
-            name: np.zeros(shape[::-1] + (3,), np.uint8)
-            for name, shape in settings.project_shapes.items()
-        }
-
-    def bind_thread(self, thread):
-        with QMutexLocker(self.mutex):
-            self.sync_devices.add(thread.device_id)
-            self.device_to_name[thread.device_id] = thread.camera_model.camera_name
-        thread.proc_buffer_manager = self
-
-    def get(self, timeout_ms=0):
-        return self.buffer.get(timeout_ms)
-
-    def set_frame_for_device(self, device_id, frame):
-        if device_id not in self.device_to_name:
-            raise ValueError("Device not held by the buffer: {}".format(device_id))
-        with QMutexLocker(self.mutex):
-            self.current_frames[self.device_to_name[device_id]] = frame
-
-    def remove_device(self, device_id):
-        with QMutexLocker(self.mutex):
-            if device_id in self.sync_devices:
-                self.sync_devices.remove(device_id)
-            self.device_to_name.pop(device_id, None)
-            self.wc.wakeAll()
-
-    def sync(self, device_id):
-        # only perform sync if enabled for specified device/stream
-        self.mutex.lock()
-        if device_id in self.sync_devices:
-            # increment arrived count
-            self.arrived += 1
-            # we are the last to arrive: wake all waiting threads
-            if self.arrived == len(self.sync_devices):
-                self.buffer.add(dict(self.current_frames), self.drop_if_full)
-                self.wc.wakeAll()
-            # still waiting for other streams to arrive: wait
-            else:
-                self.wc.wait(self.mutex)
-            # decrement arrived count
-            self.arrived -= 1
-        self.mutex.unlock()
-
-    def wake_all(self):
-        with QMutexLocker(self.mutex):
-            self.wc.wakeAll()
-
-    def __contains__(self, device_id):
-        return device_id in self.sync_devices
-
-    def __str__(self):
-        return (self.__class__.__name__ + ":\n" + \
-                "devices: {}\n".format(self.sync_devices))
-
-
-def FI(front_image):
-    return front_image[:, :xl]
-
-
-def FII(front_image):
-    return front_image[:, xr:]
-
-
-def FM(front_image):
-    return front_image[:, xl:xr]
-
-
-def BIII(back_image):
-    return back_image[:, :xl]
-
-
-def BIV(back_image):
-    return back_image[:, xr:]
-
-
-def BM(back_image):
-    return back_image[:, xl:xr]
-
-
-def LI(left_image):
-    return left_image[:yt, :]
-
-
-def LIII(left_image):
-    return left_image[yb:, :]
-
-
-def LM(left_image):
-    return left_image[yt:yb, :]
-
-
-def RII(right_image):
-    return right_image[:yt, :]
-
-
-def RIV(right_image):
-    return right_image[yb:, :]
-
-
-def RM(right_image):
-    return right_image[yt:yb, :]
-
-
-class BirdView(BaseThread):
-
-    def __init__(self,
-                 proc_buffer_manager=None,
-                 drop_if_full=True,
-                 buffer_size=8,
-                 parent=None):
-        super(BirdView, self).__init__(parent)
-        self.proc_buffer_manager = proc_buffer_manager
-        self.drop_if_full = drop_if_full
-        self.buffer = Buffer(buffer_size)
-        self.image = np.zeros((settings.total_h, settings.total_w, 3), np.uint8)
-        self.weights = None
-        self.masks = None
-        self.car_image = settings.car_image
-        self.frames = None
-
-    def get(self, timeout_ms=0):
-        return self.buffer.get(timeout_ms)
-
-    def update_frames(self, images):
-        self.frames = images
-
-    def load_weights_and_masks(self, weights_image, masks_image):
-        GMat = np.asarray(Image.open(weights_image).convert("RGBA"), dtype=np.float64) / 255.0
-        self.weights = [np.stack((GMat[:, :, k],
-                                  GMat[:, :, k],
-                                  GMat[:, :, k]), axis=2)
-                        for k in range(4)]
-
-        Mmat = np.asarray(Image.open(masks_image).convert("RGBA"), dtype=np.float64)
-        Mmat = utils.convert_binary_to_bool(Mmat)
-        self.masks = [Mmat[:, :, k] for k in range(4)]
-
-    def merge(self, imA, imB, k):
-        G = self.weights[k]
-        return (imA * G + imB * (1 - G)).astype(np.uint8)
-
-    @property
-    def FL(self):
-        return self.image[:yt, :xl]
-
-    @property
-    def F(self):
-        return self.image[:yt, xl:xr]
-
-    @property
-    def FR(self):
-        return self.image[:yt, xr:]
-
-    @property
-    def BL(self):
-        return self.image[yb:, :xl]
-
-    @property
-    def B(self):
-        return self.image[yb:, xl:xr]
-
-    @property
-    def BR(self):
-        return self.image[yb:, xr:]
-
-    @property
-    def L(self):
-        return self.image[yt:yb, :xl]
-
-    @property
-    def R(self):
-        return self.image[yt:yb, xr:]
-
-    @property
-    def C(self):
-        return self.image[yt:yb, xl:xr]
-
-    def stitch_all_parts(self):
-        front = self.frames["front"]
-        back = self.frames["back"]
-        left = self.frames["left"]
-        right = self.frames["right"]
-        np.copyto(self.F, FM(front))
-        np.copyto(self.B, BM(back))
-        np.copyto(self.L, LM(left))
-        np.copyto(self.R, RM(right))
-        np.copyto(self.FL, self.merge(FI(front), LI(left), 0))
-        np.copyto(self.FR, self.merge(FII(front), RII(right), 1))
-        np.copyto(self.BL, self.merge(BIII(back), LIII(left), 2))
-        np.copyto(self.BR, self.merge(BIV(back), RIV(right), 3))
-
-    def copy_car_image(self):
-        np.copyto(self.C, self.car_image)
-
-    def make_luminance_balance(self):
-
-        def tune(x):
-            if x >= 1:
-                return x * np.exp((1 - x) * 0.5)
-            else:
-                return x * np.exp((1 - x) * 0.8)
-
-        # front = self.frames["front"]
-        # back = self.frames["back"]
-        # left = self.frames["left"]
-        # right = self.frames["right"]
-        front = self.frames[0]
-        back = self.frames[1]
-        left = self.frames[2]
-        right = self.frames[3]
-        m1, m2, m3, m4 = self.masks
-        Fb, Fg, Fr = cv2.split(front)
-        Bb, Bg, Br = cv2.split(back)
-        Lb, Lg, Lr = cv2.split(left)
-        Rb, Rg, Rr = cv2.split(right)
-
-        a1 = utils.mean_luminance_ratio(RII(Rb), FII(Fb), m2)
-        a2 = utils.mean_luminance_ratio(RII(Rg), FII(Fg), m2)
-        a3 = utils.mean_luminance_ratio(RII(Rr), FII(Fr), m2)
-
-        b1 = utils.mean_luminance_ratio(BIV(Bb), RIV(Rb), m4)
-        b2 = utils.mean_luminance_ratio(BIV(Bg), RIV(Rg), m4)
-        b3 = utils.mean_luminance_ratio(BIV(Br), RIV(Rr), m4)
-
-        c1 = utils.mean_luminance_ratio(LIII(Lb), BIII(Bb), m3)
-        c2 = utils.mean_luminance_ratio(LIII(Lg), BIII(Bg), m3)
-        c3 = utils.mean_luminance_ratio(LIII(Lr), BIII(Br), m3)
-
-        d1 = utils.mean_luminance_ratio(FI(Fb), LI(Lb), m1)
-        d2 = utils.mean_luminance_ratio(FI(Fg), LI(Lg), m1)
-        d3 = utils.mean_luminance_ratio(FI(Fr), LI(Lr), m1)
-
-        t1 = (a1 * b1 * c1 * d1)**0.25
-        t2 = (a2 * b2 * c2 * d2)**0.25
-        t3 = (a3 * b3 * c3 * d3)**0.25
-
-        x1 = t1 / (d1 / a1)**0.5
-        x2 = t2 / (d2 / a2)**0.5
-        x3 = t3 / (d3 / a3)**0.5
-
-        x1 = tune(x1)
-        x2 = tune(x2)
-        x3 = tune(x3)
-
-        Fb = utils.adjust_luminance(Fb, x1)
-        Fg = utils.adjust_luminance(Fg, x2)
-        Fr = utils.adjust_luminance(Fr, x3)
-
-        y1 = t1 / (b1 / c1)**0.5
-        y2 = t2 / (b2 / c2)**0.5
-        y3 = t3 / (b3 / c3)**0.5
-
-        y1 = tune(y1)
-        y2 = tune(y2)
-        y3 = tune(y3)
-
-        Bb = utils.adjust_luminance(Bb, y1)
-        Bg = utils.adjust_luminance(Bg, y2)
-        Br = utils.adjust_luminance(Br, y3)
-
-        z1 = t1 / (c1 / d1)**0.5
-        z2 = t2 / (c2 / d2)**0.5
-        z3 = t3 / (c3 / d3)**0.5
-
-        z1 = tune(z1)
-        z2 = tune(z2)
-        z3 = tune(z3)
-
-        Lb = utils.adjust_luminance(Lb, z1)
-        Lg = utils.adjust_luminance(Lg, z2)
-        Lr = utils.adjust_luminance(Lr, z3)
-
-        w1 = t1 / (a1 / b1)**0.5
-        w2 = t2 / (a2 / b2)**0.5
-        w3 = t3 / (a3 / b3)**0.5
-
-        w1 = tune(w1)
-        w2 = tune(w2)
-        w3 = tune(w3)
-
-        Rb = utils.adjust_luminance(Rb, w1)
-        Rg = utils.adjust_luminance(Rg, w2)
-        Rr = utils.adjust_luminance(Rr, w3)
-
-        self.frames = {
-            "front": cv2.merge((Fb, Fg, Fr)),
-            "back": cv2.merge((Bb, Bg, Br)),
-            "left": cv2.merge((Lb, Lg, Lr)),
-            "right": cv2.merge((Rb, Rg, Rr))
-        }
-        return self
-
-    def get_weights_and_masks(self, images):
-        front, back, left, right = images
-        G0, M0 = utils.get_weight_mask_matrix(FI(front), LI(left))
-        G1, M1 = utils.get_weight_mask_matrix(FII(front), RII(right))
-        G2, M2 = utils.get_weight_mask_matrix(BIII(back), LIII(left))
-        G3, M3 = utils.get_weight_mask_matrix(BIV(back), RIV(right))
-        self.weights = [np.stack((G, G, G), axis=2) for G in (G0, G1, G2, G3)]
-        self.masks = [(M / 255.0).astype(int) for M in (M0, M1, M2, M3)]
-        return np.stack((G0, G1, G2, G3), axis=2), np.stack((M0, M1, M2, M3), axis=2)
-
-    def make_white_balance(self):
-        self.image = utils.make_white_balance(self.image)
-
-    def run(self):
-        if self.proc_buffer_manager is None:
-            raise ValueError("This thread requires a buffer of projected images to run")
-
-        while True:
-            self.stop_mutex.lock()
-            if self.stopped:
-                self.stopped = False
-                self.stop_mutex.unlock()
-                break
-            self.stop_mutex.unlock()
-            self.processing_time = self.clock.elapsed()
-            self.clock.start()
-
-            self.processing_mutex.lock()
-
-            frames_dict = self.proc_buffer_manager.get(timeout_ms=100)
-            if frames_dict is None:
-                self.processing_mutex.unlock()
+    def __init__(self, layout, weights, masks):
+        """weights / masks: dict {góc: ma trận}. G là trọng số của cam trước/sau."""
+        self.layout = layout
+        self.weights = {k: np.repeat(np.float32(G)[:, :, None], 3, axis=2) for k, G in weights.items()}
+        self.masks = masks
+        self.image = np.zeros((layout.total_h, layout.total_w, 3), np.uint8)
+        car = cv2.imread(CAR_IMAGE_PATH)
+        if car is None:
+            raise FileNotFoundError(f"Không tìm thấy ảnh xe: {CAR_IMAGE_PATH}")
+        self.car_image = cv2.resize(car, (layout.xr - layout.xl, layout.yb - layout.yt))
+
+    def balance_luminance(self, frames):
+        """Kéo màu 4 cam lại gần nhau dựa trên các góc chồng lấn của những cam còn tín hiệu."""
+        ratio = {name: [] for name in camera_names}   # hệ số cần nhân để giống cam bên cạnh
+        around = {}
+        for corner, a, b in corners:
+            if frames[a] is None or frames[b] is None:
                 continue
+            mask = self.masks[corner]
+            mean_a = utils.channel_means(self.layout.corner_view(frames[a], a, corner), mask)
+            mean_b = utils.channel_means(self.layout.corner_view(frames[b], b, corner), mask)
+            r = mean_b / mean_a if (mean_a > 0).all() and (mean_b > 0).all() else np.ones(3)
+            ratio[a].append(r)
+            ratio[b].append(1 / r)
+            around[corner] = r
+        # đi hết một vòng 4 góc thì tích phải bằng 1, phần dư chia đều cho 4 cam
+        loop = np.ones(3)
+        if len(around) == 4:
+            loop = (around["FR"] / around["FL"] * around["BL"] / around["BR"]) ** 0.25
+        out = {}
+        for name, frame in frames.items():
+            if frame is None or not ratio[name]:
+                out[name] = frame
+                continue
+            gains = loop * np.prod(ratio[name], axis=0) ** 0.5
+            out[name] = cv2.merge([utils.adjust_luminance(ch, utils.soft_gain(g))
+                                   for ch, g in zip(cv2.split(frame), gains)])
+        return out
 
-            self.update_frames(frames_dict)
-            self.make_luminance_balance().stitch_all_parts()
-            self.make_white_balance()
-            self.copy_car_image()
-            self.buffer.add(self.image.copy(), self.drop_if_full)
-            self.processing_mutex.unlock()
+    def stitch(self, frames):
+        self.image[:] = 0
+        for side, name in zip("FBLR", ("front", "back", "left", "right")):
+            if frames[name] is not None:
+                self.layout.region(self.image, side)[:] = self.layout.middle_view(frames[name], name)
+        for corner, a, b in corners:
+            im_a, im_b = (None if frames[n] is None else self.layout.corner_view(frames[n], n, corner)
+                          for n in (a, b))
+            if im_a is None and im_b is None:
+                continue
+            if im_a is None or im_b is None:
+                merged = im_b if im_a is None else im_a
+            else:
+                G = self.weights[corner]
+                merged = (im_a * G + im_b * (1 - G)).astype(np.uint8)
+            self.layout.region(self.image, corner)[:] = merged
+        return self.image
 
-            # update statistics
-            self.update_fps(self.processing_time)
-            self.stat_data.frames_processed_count += 1
-            # inform GUI of updated statistics
-            self.update_statistics_gui.emit(self.stat_data)
+    def draw_lost(self, frames):
+        for side, name in zip("FBLR", ("front", "back", "left", "right")):
+            if frames[name] is not None:
+                continue
+            region = self.layout.region(self.image, side)
+            h, w = region.shape[:2]
+            text = f"MAT TIN HIEU: {name.upper()}"
+            size = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 1.0, 1)[0][0]
+            scale = 0.85 * w / size
+            cv2.rectangle(region, (4, 4), (w - 5, h - 5), (0, 0, 255), 6)
+            cv2.putText(region, text, (int(0.075 * w), h // 2), cv2.FONT_HERSHEY_SIMPLEX,
+                        scale, (0, 0, 255), max(1, int(2.5 * scale)))
+
+    def process(self, frames, luminance=True, white_balance=True):
+        """frames: dict {cam: ảnh đã chiếu+flip hoặc None}. Trả về ảnh bev mới."""
+        if luminance:
+            frames = self.balance_luminance(frames)
+        self.stitch(frames)                 # vùng xe để đen nên không lọt vào cân bằng trắng
+        if white_balance:
+            self.image = utils.make_white_balance(self.image)
+        self.layout.region(self.image, "C")[:] = self.car_image
+        self.draw_lost(frames)
+        return self.image.copy()
+
+
+def compute_weights(layout, coverages):
+    """
+    coverages: dict {cam: vùng phủ sau flip}.
+    Trả về dict {góc: dict(G, overlap, poly_a, poly_b, cover_a, cover_b)}.
+    """
+    out = {}
+    for corner, a, b in corners:
+        cover_a = np.ascontiguousarray(layout.corner_view(coverages[a], a, corner))
+        cover_b = np.ascontiguousarray(layout.corner_view(coverages[b], b, corner))
+        G, overlap, poly_a, poly_b = utils.get_weight_mask_matrix(cover_a, cover_b)
+        out[corner] = dict(G=G, overlap=overlap, poly_a=poly_a, poly_b=poly_b,
+                           cover_a=cover_a, cover_b=cover_b)
+    return out

@@ -5,8 +5,8 @@ Vùng phủ của mỗi cam tính từ hình học nên không phụ thuộc mà
 Dùng ảnh trong yaml/<bộ>/snapshots (chụp ở bước 2) để xem trước kết quả.
 
 Ví dụ:
-    python src/demo_sks_bev/get_weight_mask.py -y yaml/xe1 --debug
-    python src/demo_sks_bev/get_weight_mask.py -y yaml/xe1 --exclude left right    # vẽ vùng thân xe cần loại
+    python src/sks_bev/get_weight_mask.py -y yaml/xe1 --debug
+    python src/sks_bev/get_weight_mask.py -y yaml/xe1 --exclude left right    # vẽ vùng thân xe cần loại
 """
 import argparse
 import os
@@ -128,7 +128,7 @@ def main():
         raise SystemExit("Không lưu.")
     print(f"Đã lưu {save_weights(rig, models, result)}")
     save_image(os.path.join(out_dir, "bev.png"), image)
-    print(f"Xong. Bước tiếp: python src/demo_sks_bev/run.py -y {args.yaml}")
+    print(f"Xong. Bước tiếp: python src/sks_bev/run.py -y {args.yaml}")
 
 
 if __name__ == "__main__":

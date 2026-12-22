@@ -3,7 +3,7 @@ Chuyển một bộ yaml kiểu cũ (v0.1) sang rig.json: tạo rig.json với s
 suy lại 4 điểm đã click từ project_matrix và lưu ảnh nguồn vào snapshots/.
 Chỉ đúng khi project_matrix cũ được tính với đúng bộ số đo mặc định đó.
 
-    python src/demo_sks_bev/migrate_rig.py -y yaml/demo1 -i assets/images/demo1
+    python src/sks_bev/migrate_rig.py -y yaml/demo1 -i assets/images/demo1
 """
 import argparse
 import copy

@@ -26,7 +26,7 @@ SETUP MỘT BỘ CAM MỚI (chạy mọi lệnh từ thư mục gốc repo, <b�
      px_per_cm     độ nét ảnh bev (nhỏ hơn = nhẹ hơn)
 
 1. CALIBRATE -> yaml\<bộ>\{front,back,left,right}.yaml
-   python src\demo_sks_bev\calibrate_camera.py -y yaml\<bộ>
+   python src\sks_bev\calibrate_camera.py -y yaml\<bộ>
      Fisheye: cầm bàn cờ đưa tới giữa ảnh, 4 mép, 4 góc, nghiêng nhiều hướng tới khi vùng xanh phủ rộng.
      c: calibrate, q: huỷ, đủ 20 góc nhìn thì tự chạy. RMS nhỏ chưa đủ: phải phủ tới rìa ảnh.
      Cam thường: không cần bàn cờ.
@@ -34,7 +34,7 @@ SETUP MỘT BỘ CAM MỚI (chạy mọi lệnh từ thư mục gốc repo, <b�
      Dùng nhiều ảnh:     ... -i <folder có front_01.jpg, front_02.jpg, ...>
 
 2. PROJECTION MAPS -> thêm project_matrix vào yaml, lưu ảnh setup vào yaml\<bộ>\snapshots
-   python src\demo_sks_bev\get_projection_maps.py -y yaml\<bộ> --debug
+   python src\sks_bev\get_projection_maps.py -y yaml\<bộ> --debug
      0 = góc trên-phải ô trái     1 = góc trên-trái ô phải       (trên = xa xe)
      2 = góc dưới-phải ô trái     3 = góc dưới-trái ô phải
      Hai cửa sổ: ảnh cam để đặt điểm, và "BEV preview" vẽ sẵn điểm 0-3 + viền ô đen để đối chiếu
@@ -47,13 +47,13 @@ SETUP MỘT BỘ CAM MỚI (chạy mọi lệnh từ thư mục gốc repo, <b�
      Ảnh undistort bị cắt nhiều:   ... -camera front -scale 0.7 0.7
 
 3. MASK + WEIGHT -> yaml\<bộ>\weights.npz, results\<bộ>\bev.png
-   python src\demo_sks_bev\get_weight_mask.py -y yaml\<bộ> --debug
+   python src\sks_bev\get_weight_mask.py -y yaml\<bộ> --debug
      Ảnh debug: results\<bộ>\weights_FL/FR/BL/BR.png, blind.png (màu hồng = không cam nào thấy)
      Thân xe lọt vào khung hình:   ... --exclude left right   (vẽ vùng cần loại)
 
 4. CHẠY
-   python src\demo_sks_bev\run.py -y yaml\<bộ>
-   python src\demo_sks_bev\run.py -y yaml\<bộ> -s results\<bộ>\bev.mp4
+   python src\sks_bev\run.py -y yaml\<bộ>
+   python src\sks_bev\run.py -y yaml\<bộ> -s results\<bộ>\bev.mp4
      Mất một cam: vùng đó tô đen kèm chữ báo, tự kết nối lại.
 
 SỬA GÌ THÌ LÀM LẠI TỪ BƯỚC NÀO (chương trình tự chặn nếu quên)
@@ -62,5 +62,5 @@ SỬA GÌ THÌ LÀM LẠI TỪ BƯỚC NÀO (chương trình tự chặn nếu q
    vẽ lại vùng thân xe              -> 3
 
 KHÁC
-   Test:                python src\demo_sks_bev\tests\run_tests.py
-   Chuyển yaml v0.1:    python src\demo_sks_bev\migrate_rig.py -y yaml\demo1 -i assets\images\demo1
+   Test:                python src\sks_bev\tests\run_tests.py
+   Chuyển yaml v0.1:    python src\sks_bev\migrate_rig.py -y yaml\demo1 -i assets\images\demo1
