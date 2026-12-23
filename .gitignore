@@ -8,3 +8,4 @@ results/
 !yaml/demo/
 !yaml/demo/*/
 !yaml/demo/*/rig.json
+graphify-out/
