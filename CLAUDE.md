@@ -24,6 +24,32 @@ File này viết theo nhánh `demo`.
 - `src/calibrate/`, `src/find_corner/`: code thử nghiệm riêng, `sks_bev` không dùng.
 - `yaml/<bộ>/rig.json`: config của một bộ cam, là file duy nhất trong `yaml/` được commit. Dữ liệu setup khác và `results/` do script sinh ra, Git bỏ qua.
 
+## Tra cứu code bằng graphify
+
+Luôn tra kết quả graphify trong `graphify-out/` trước, không quét toàn bộ thư mục. Tìm ra đúng chỗ rồi mới mở file nguồn, và luôn đọc phần code thật trước khi sửa.
+
+Chạy từ thư mục gốc repo, trong PowerShell. Công cụ nằm cạnh repo, chưa có thì hỏi Ken trước khi cài.
+
+```
+$g = "..\_tools\graphify\Scripts\graphify.exe"; $env:PYTHONUTF8 = 1
+& $g outline src/sks_bev/run.py          # các hàm trong một file, kèm số dòng
+& $g def solve_fisheye                   # hàm định nghĩa ở đâu
+& $g callers solve_fisheye --depth 4     # ai gọi hàm này, qua nhiều tầng
+& $g callees calibrate_one               # hàm này gọi những gì
+& $g affected solve_fisheye --depth 6    # sửa hàm này thì ảnh hưởng tới đâu, gồm cả test
+& $g update .                            # cập nhật sau khi sửa code, khoảng 2 giây
+```
+
+- Không đọc `graph.json` và `graph.html` (mỗi file hơn 600 KB). Cần cái nhìn chung thì đọc `GRAPH_REPORT.md`.
+- Đồ thị thiếu lời gọi qua đối tượng (`layout.corner_view()`) và property (`model.fingerprint`). `callers` không ra kết quả thì chưa chắc là không ai gọi: tìm đúng tên đó trong `src/` bằng grep trước khi kết luận hoặc sửa.
+- Đồ thị không gồm `legacy/`, `yaml/`, `assets/`, `results/` và các file `.md`, `.txt`.
+- Chưa có `graphify-out/` thì tạo lại, chạy trên máy và không gửi code ra ngoài:
+
+```
+& $g extract . --code-only --exclude .venv --exclude __pycache__ --exclude src/sks_bev/legacy --exclude results --exclude assets --exclude yaml
+& $g cluster-only . --no-label
+```
+
 ## Cách chạy
 
 ```
