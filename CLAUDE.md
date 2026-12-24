@@ -7,7 +7,7 @@ File này viết theo nhánh `demo`.
 
 - **Phạm vi:** chỉ đọc và sửa trong repo này, chỉ sửa phần liên quan tới task. Gặp thay đổi chưa commit không phải của task thì giữ nguyên và báo Ken.
 - **Git:** chỉ thao tác khi Ken yêu cầu, và chỉ đúng thao tác đó (bảo commit thì không tự push). Lệnh chỉ đọc như `status`, `log`, `diff` thì chạy tự do. Commit không có dòng `Co-Authored-By`.
-- **Giao kết quả:** đưa kết quả thật gồm output, ảnh trước và sau, diff, kể cả khi lỗi. Phần nào chưa chạy thử thì nói rõ và ghi lệnh để Ken tự chạy.
+- **Giao kết quả:** sau mỗi lần thay đổi chỉ đưa kết quả, không gửi diff, trừ khi Ken hỏi. Code thì đưa kết quả test, giao diện thì đưa ảnh chụp, ảnh BEV thì đưa ảnh đầu ra, sản phẩm chạy được thì đưa link chạy local hoặc URL sau deploy. Test lỗi hay phần chưa chạy thử thì nói rõ, kèm lệnh để Ken tự chạy.
 - **Cài đặt:** hỏi Ken chỗ cài trước khi cài bất kể cái gì. Thư viện Python chỉ cài vào `.venv` của repo, không cài vào Python chung của máy.
 - **An toàn:** không commit mật khẩu, token, file `.env`, video hay model. Hỏi Ken trước khi xoá dữ liệu.
 
@@ -82,12 +82,12 @@ python src/sks_bev/tests/run_tests.py test_units  # vài giây; tham số là ch
 
 ## Lỗi và giới hạn đã biết
 
-- OpenCV 5 bỏ `cv2.fisheye.CALIB_*`, các cờ này giờ là `cv2.CALIB_*`. Vì vậy calibrate cam fisheye đang lỗi và 4/34 test hỏng: `test_fisheye_rig`, `test_mixed_rig`, `test_calibration_drops_outlier`, `test_fisheye_calibration_many_lenses`. Sửa xong thì xoá dòng này.
+- OpenCV 5 chuyển `cv2.fisheye.CALIB_*` sang `cv2.CALIB_*`. Code mới dùng `FISHEYE_FLAGS` trong `calibrate_camera.py`, không gọi thẳng tên cờ. `legacy/calibrate_camera.py` vẫn dùng tên cũ nên chưa calibrate được với OpenCV 5.
 - `run_demo.py` cần `assets/demo/<bộ>/` có 4 ảnh `.png` và 4 video cùng resolution. Dữ liệu này không có trong repo.
 - `yaml/demo1` chỉ có `rig.json`, phải làm bước 1 đến 3 trước khi chạy `run.py`.
 - Đường dẫn cứng `E:/workspace/Cuong/...` còn trong `src/calibrate/test_calibrate.py` và `legacy/surround_view/sks_param_settings.py`.
 
-## Đề xuất, chờ Ken duyệt
+## Quy tắc khi sửa code
 
 - Không sửa `legacy/`, trừ khi Ken yêu cầu.
 - Sửa lỗi trong `sks_bev` thì thêm test tái hiện lỗi đó.

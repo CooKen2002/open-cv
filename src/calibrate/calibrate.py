@@ -1,6 +1,9 @@
 import cv2
 import numpy as np
 
+# OpenCV 5 moved the cv2.fisheye.CALIB_* flags to cv2.CALIB_*
+FISHEYE_FLAGS = cv2.fisheye if hasattr(cv2.fisheye, "CALIB_FIX_SKEW") else cv2
+
 def calibrate_with_images(img: np.ndarray, grid_size: tuple[int, int]):
     grid_points = np.zeros((1, np.prod(grid_size), 3), np.float32)
     grid_points[0, :, :2] = np.indices(grid_size).T.reshape(-1, 2)
@@ -56,9 +59,9 @@ def calibrate_with_videos():
             D = np.zeros((4, 1))
             rvecs = [np.zeros((1, 1, 3), dtype=np.float64) for _ in range(N_OK)]
             tvecs = [np.zeros((1, 1, 3), dtype=np.float64) for _ in range(N_OK)]
-            calibration_flags = (cv2.fisheye.CALIB_RECOMPUTE_EXTRINSIC +
-                                cv2.fisheye.CALIB_CHECK_COND +
-                                cv2.fisheye.CALIB_FIX_SKEW)
+            calibration_flags = (FISHEYE_FLAGS.CALIB_RECOMPUTE_EXTRINSIC +
+                                FISHEYE_FLAGS.CALIB_CHECK_COND +
+                                FISHEYE_FLAGS.CALIB_FIX_SKEW)
 
             ret, mtx, dist, rvecs, tvecs = cv2.calibrateCamera(
                 objpoints,

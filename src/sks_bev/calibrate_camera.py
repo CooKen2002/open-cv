@@ -23,6 +23,8 @@ from surround_view.sources import add_source_args, apply_source_args, open_strea
 
 MAX_RMS = 3.0            # px, lớn hơn coi như calibrate hỏng
 HARD_MIN_SAMPLES = 3
+# OpenCV 5 chuyển các cờ cv2.fisheye.CALIB_* sang cv2.CALIB_* và đổi giá trị
+FISHEYE_FLAGS = cv2.fisheye if hasattr(cv2.fisheye, "CALIB_FIX_SKEW") else cv2
 FISHEYE_FOCAL_GUESSES = (0.3, 0.2, 0.45, 0.12, 0.7)     # so với chiều rộng ảnh
 NEW_POSITION = 0.04      # góc nhìn mới: các góc bàn cờ dịch trung bình >= 4% đường chéo ảnh...
 EDGE = 0.25              # bàn cờ phải tới được dải 25% sát mỗi mép ảnh
@@ -54,8 +56,8 @@ def solve_fisheye(objpoints, imgpoints, resolution, guess=None):
     phân kỳ ngay cả với dữ liệu tốt. Thử nhiều tiêu cự rồi lấy kết quả có RMS nhỏ nhất.
     """
     w, h = resolution
-    flags = (cv2.fisheye.CALIB_RECOMPUTE_EXTRINSIC + cv2.fisheye.CALIB_FIX_SKEW
-             + cv2.fisheye.CALIB_USE_INTRINSIC_GUESS)
+    flags = (FISHEYE_FLAGS.CALIB_RECOMPUTE_EXTRINSIC + FISHEYE_FLAGS.CALIB_FIX_SKEW
+             + FISHEYE_FLAGS.CALIB_USE_INTRINSIC_GUESS)
     criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 100, 1e-6)
     starts = [np.array([[f * w, 0, w / 2], [0, f * w, h / 2], [0, 0, 1]]) for f in FISHEYE_FOCAL_GUESSES]
     if guess is not None:
